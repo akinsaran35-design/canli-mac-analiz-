@@ -47,9 +47,9 @@ jobs:
           now=datetime.datetime.now(datetime.timezone.utc)
           for m in matches:
               old=previous.get(m['id'],{})
-              if old.get('statisticsAttemptAt'):
+              if old.get('statisticsAttemptAt') and old.get('hs')==m['hs'] and old.get('as')==m['as']:
                   m['statisticsAttemptAt']=old['statisticsAttemptAt']
-              if old.get('statisticsAt') and old.get('statistics'):
+              if old.get('statisticsAt') and old.get('statistics') and old.get('hs')==m['hs'] and old.get('as')==m['as']:
                   m.update(statisticsAt=old['statisticsAt'],statistics=old['statistics'],statisticsSource=old.get('statisticsSource','GOAL'))
           def enrich(m):
               m['statisticsAttemptAt']=now.isoformat()
@@ -64,11 +64,11 @@ jobs:
                       except (ValueError,TypeError,KeyError): continue
                       if all(math.isfinite(v) and v>=0 for v in pair): features[names[row['type']]]=pair
                   if 'shotsOnTarget' in features and 'shotsOffTarget' in features: features['totalShots']=[sum(x) for x in zip(features['shotsOnTarget'],features['shotsOffTarget'])]
-                  if features:
+                  if features and ('shotsOnTarget' in features or 'totalShots' in features):
                       m.update(statistics=features,statisticsAt=now.isoformat(),statisticsSource='GOAL')
               except Exception as e: print('Statistics unavailable:',type(e).__name__)
           with ThreadPoolExecutor(max_workers=2) as pool:
-              list(pool.map(enrich,sorted(matches,key=lambda m:(m.get('statisticsAttemptAt') or m.get('statisticsAt',''),m['id']))[:2]))
+              list(pool.map(enrich,sorted(matches,key=lambda m:(m.get('statisticsAttemptAt') or '',m['id']))[:2]))
           # Bounded fallback: at most two calls per eligible run, four runs/day nominal.
           # Keep a conservative reserve and never retry a quota error.
           import unicodedata,re,urllib.parse,urllib.error
