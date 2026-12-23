@@ -63,6 +63,27 @@ jobs:
               except Exception as e: print('Statistics unavailable:',type(e).__name__)
           with ThreadPoolExecutor(max_workers=2) as pool:
               list(pool.map(enrich,sorted(matches,key=lambda m:m.get('statisticsAt',''))[:2]))
+          # Retain disappeared fixtures until an explicit final status is obtained.
+          try:
+              with open('goal-results.json') as f: archive=json.load(f)
+          except (OSError,ValueError): archive={}
+          for m in matches: archive[m['id']]=dict(m)
+          pending=[m for k,m in archive.items() if k not in {x['id'] for x in matches} and not m.get('final')]
+          # One additional request per run: total scheduled ceiling 1152 if unrestricted.
+          # Use only every fourth run, keeping scheduled total at 936/day.
+          if now.minute<5 or 20<=now.minute<25 or 40<=now.minute<45:
+              for m in pending[:1]:
+                  try:
+                      req=urllib.request.Request('https://api.goal-api.com/v1/fixtures/'+m['id'][5:],headers={'Authorization':'Bearer '+os.environ['GOAL_API_KEY']})
+                      with urllib.request.urlopen(req,timeout=15) as response: d=json.load(response)['data']
+                      if isinstance(d,list): d=d[0]
+                      status=str(d.get('status') or d.get('matchStatus') or '').lower().strip()
+                      if str(d.get('id'))==m['id'][5:] and status in ('finished','full time','ft','match finished','full-time'):
+                          h,a=int(d['homeTeamScore']),int(d['awayTeamScore'])
+                          if min(h,a)>=0: m.update(hs=h,**{'as':a},final=True,state='post')
+                  except Exception as e: print('Result unavailable:',type(e).__name__)
+                  if not m.get('final'): archive[m['id']]=archive.pop(m['id'])
+          with open('goal-results.json','w') as f: json.dump(archive,f)
           print('Matches with statistics:',sum(bool(m.get('statistics')) for m in matches))
           with open('goal-live.json','w') as out: json.dump(dict(updatedAt=datetime.datetime.now(datetime.timezone.utc).isoformat(),matches=matches),out)
           print('Validated live matches:',len(matches))
@@ -71,7 +92,7 @@ jobs:
         run: |
           git config user.name github-actions
           git config user.email github-actions@users.noreply.github.com
-          git add goal-live.json
+          git add goal-live.json goal-results.json
           git diff --cached --quiet || git commit -m "Refresh GOAL live snapshot"
           git pull --rebase
           git push
