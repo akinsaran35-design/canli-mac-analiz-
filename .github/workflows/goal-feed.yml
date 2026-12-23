@@ -19,6 +19,7 @@ jobs:
       - name: Fetch and validate live matches
         env:
           GOAL_API_KEY: ${{ secrets.GOAL_API_KEY }}
+          HIGHLIGHTLY_API_KEY: ${{ secrets.HIGHLIGHTLY_API_KEY }}
         run: |
           python - <<'PY'
           import os,json,urllib.request,datetime,math
@@ -67,6 +68,47 @@ jobs:
               except Exception as e: print('Statistics unavailable:',type(e).__name__)
           with ThreadPoolExecutor(max_workers=2) as pool:
               list(pool.map(enrich,sorted(matches,key=lambda m:(m.get('statisticsAttemptAt') or m.get('statisticsAt',''),m['id']))[:2]))
+          # Bounded fallback: at most two calls per eligible run, four runs/day nominal.
+          # Keep a conservative reserve and never retry a quota error.
+          import unicodedata,re,urllib.parse,urllib.error
+          def norm(s):
+              return re.sub(r'[^a-z0-9]','',unicodedata.normalize('NFKD',str(s)).encode('ascii','ignore').decode().lower())
+          missing=[m for m in matches if not m.get('statistics')]
+          if missing and os.getenv('HIGHLIGHTLY_API_KEY') and now.hour%6==0 and now.minute<5:
+              try:
+                  def hg(path):
+                      req=urllib.request.Request('https://sports.highlightly.net/football'+path,headers={'x-rapidapi-key':os.environ['HIGHLIGHTLY_API_KEY']})
+                      with urllib.request.urlopen(req,timeout=20) as response:
+                          return json.load(response),int(response.headers.get('x-ratelimit-requests-remaining','0'))
+                  rows,remaining=hg('/matches?'+urllib.parse.urlencode({'date':now.date().isoformat(),'limit':100}))
+                  for row in rows.get('data',[]):
+                      if remaining<=5: break
+                      if str(row.get('state',{}).get('description','')).lower() not in ('first half','second half','half time','halftime','in play','live'): continue
+                      home=row.get('homeTeam') or {}
+                      away=row.get('awayTeam') or {}
+                      candidates=[m for m in missing if norm(home.get('name',''))==norm(m['h']) and norm(away.get('name',''))==norm(m['a'])]
+                      if len(candidates)!=1: continue
+                      m=candidates[0]
+                      stats,remaining=hg('/statistics/'+str(int(row['id'])))
+                      names={'Shots on target':'shotsOnTarget','Shots off target':'shotsOffTarget','Corners':'wonCorners','Attacks':'attacks','Possession':'possessionPct'}
+                      if not isinstance(stats,list): break
+                      by_team={norm(t.get('team',{}).get('name','')):{v.get('displayName'):v.get('value') for v in t.get('statistics',[])} for t in stats}
+                      h,a=by_team.get(norm(m['h']),{}),by_team.get(norm(m['a']),{})
+                      features={}
+                      for label,key in names.items():
+                          try: pair=[float(h[label]),float(a[label])]
+                          except (KeyError,ValueError,TypeError): continue
+                          if key=='possessionPct':
+                              if max(pair)<=1: pair=[v*100 for v in pair]
+                              if not 95<=sum(pair)<=105: continue
+                          if all(math.isfinite(v) and v>=0 for v in pair): features[key]=pair
+                      if 'shotsOnTarget' in features and 'shotsOffTarget' in features:
+                          features['totalShots']=[sum(x) for x in zip(features['shotsOnTarget'],features['shotsOffTarget'])]
+                      if features:
+                          m.update(statistics=features,statisticsAt=now.isoformat(),statisticsSource='Highlightly')
+                          print('Highlightly fallback matched:',m['id'])
+                      break
+              except Exception as e: print('Highlightly fallback unavailable:',type(e).__name__)
           # Retain disappeared fixtures until an explicit final status is obtained.
           try:
               with open('goal-results.json') as f: archive=json.load(f)
