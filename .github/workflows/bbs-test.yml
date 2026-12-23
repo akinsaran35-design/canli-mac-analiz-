@@ -30,4 +30,32 @@ jobs:
                       print('Documented match endpoints:',[p for p in spec.get('paths',{}) if any(k in p.lower() for k in ('match','live','stat'))])
               except Exception as e:
                   print('Discovery unavailable:',type(e).__name__)
+          spec=json.load(urllib.request.urlopen('https://api.bigballsdata.com/openapi.json',timeout=20))
+          endpoint=spec['paths']['/v1/matches']['get']
+          params=endpoint.get('parameters',[])
+          print('Match parameters:',json.dumps(params)[:10000])
+          import urllib.parse,urllib.error
+          query={'sport':'football','limit':10}
+          def get(path):
+              try:
+                  with urllib.request.urlopen(urllib.request.Request('https://api.bigballsdata.com'+path,headers={'Authorization':'Bearer '+key}),timeout=25) as r:
+                      obj=json.load(r)
+                      print('HTTP',r.status,'path',path.split('?')[0])
+                      return obj.get('data')
+              except urllib.error.HTTPError as e:
+                  print('HTTP',e.code,'path',path.split('?')[0])
+          rows=get('/v1/matches?'+urllib.parse.urlencode(query))
+          print('Match data type:',type(rows).__name__)
+          if isinstance(rows,dict):
+              print('Match container fields:',list(rows))
+              rows=next((v for v in rows.values() if isinstance(v,list)),[])
+          if isinstance(rows,list):
+              print('Match count:',len(rows))
+              for row in rows[:5]:
+                  if not isinstance(row,dict): continue
+                  print('Match fields:',list(row),'status:',row.get('status'))
+                  mid=row.get('id') or row.get('match_id')
+                  if mid:
+                      stats=get('/v1/matches/'+urllib.parse.quote(str(mid),safe='')+'/statistics')
+                      print('Statistics sample:',json.dumps(stats)[:3500])
           PY
