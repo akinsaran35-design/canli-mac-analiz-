@@ -35,7 +35,7 @@ jobs:
           params=endpoint.get('parameters',[])
           print('Match parameters:',json.dumps(params)[:10000])
           import urllib.parse,urllib.error
-          query={'sport':'football','limit':10}
+          query={'sport':'football','status':'live','date':'today','limit':30}
           def get(path):
               try:
                   with urllib.request.urlopen(urllib.request.Request('https://api.bigballsdata.com'+path,headers={'Authorization':'Bearer '+key}),timeout=25) as r:
@@ -45,6 +45,11 @@ jobs:
               except urllib.error.HTTPError as e:
                   print('HTTP',e.code,'path',path.split('?')[0])
           rows=get('/v1/matches?'+urllib.parse.urlencode(query))
+          print('Status schema:',spec.get('components',{}).get('schemas',{}).get('MatchStatus'))
+          if not rows:
+              query.pop('date',None)
+              query['status']='finished'
+              rows=get('/v1/matches?'+urllib.parse.urlencode(query))
           print('Match data type:',type(rows).__name__)
           if isinstance(rows,dict):
               print('Match container fields:',list(rows))
