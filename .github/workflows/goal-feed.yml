@@ -1,0 +1,49 @@
+name: GOAL live feed
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '*/5 * * * *'
+  push:
+    paths:
+      - '.github/workflows/goal-feed.yml'
+permissions:
+  contents: write
+concurrency:
+  group: goal-feed
+  cancel-in-progress: false
+jobs:
+  feed:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch and validate live matches
+        env:
+          GOAL_API_KEY: ${{ secrets.GOAL_API_KEY }}
+        run: |
+          python - <<'PY'
+          import os,json,urllib.request,datetime
+          req=urllib.request.Request('https://api.goal-api.com/v1/fixtures/live',headers={'Authorization':'Bearer '+os.environ['GOAL_API_KEY']})
+          with urllib.request.urlopen(req,timeout=25) as r: data=json.load(r)
+          assert data.get('success') is True and isinstance(data.get('data'),list)
+          matches=[]
+          for f in data['data']:
+              try:
+                  h,a=f['homeTeamName'],f['awayTeamName']
+                  assert h and a and f['id'] is not None
+                  hs,away=int(f['homeTeamScore']),int(f['awayTeamScore'])
+                  assert hs>=0 and away>=0
+                  minute=f.get('matchMinute')
+                  matches.append(dict(id='goal-'+str(f['id']),l='goal',league=f.get('leagueName') or 'Football',h=h,a=a,hs=hs,**{'as':away},state='in',clock=str(minute) if minute is not None else '',when=f.get('kickoffUtc'),final=False))
+              except (KeyError,ValueError,TypeError,AssertionError): continue
+          assert not data['data'] or matches, 'No valid matches'
+          with open('goal-live.json','w') as out: json.dump(dict(updatedAt=datetime.datetime.now(datetime.timezone.utc).isoformat(),matches=matches),out)
+          print('Validated live matches:',len(matches))
+          PY
+      - name: Publish snapshot
+        run: |
+          git config user.name github-actions
+          git config user.email github-actions@users.noreply.github.com
+          git add goal-live.json
+          git diff --cached --quiet || git commit -m "Refresh GOAL live snapshot"
+          git pull --rebase
+          git push
