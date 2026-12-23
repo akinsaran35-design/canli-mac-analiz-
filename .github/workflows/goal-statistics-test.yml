@@ -1,0 +1,28 @@
+name: GOAL statistics coverage
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/goal-statistics-test.yml'
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Inspect live statistics without exposing credentials
+        env:
+          GOAL_API_KEY: ${{ secrets.GOAL_API_KEY }}
+        run: |
+          python - <<'PY'
+          import os,json,urllib.request,urllib.error
+          def get(path):
+              req=urllib.request.Request('https://api.goal-api.com/v1/'+path,headers={'Authorization':'Bearer '+os.environ['GOAL_API_KEY']})
+              with urllib.request.urlopen(req,timeout=20) as r:
+                  return json.load(r)['data']
+          matches=get('fixtures/live')
+          for f in matches[:12]:
+              try:
+                  d=get('fixtures/'+f['id']+'/statistics')
+                  print(json.dumps({'match':f.get('homeTeamName'),'statistics':d},ensure_ascii=False)[:6000])
+              except urllib.error.HTTPError as e:
+                  print('Statistics HTTP',e.code)
+          PY
