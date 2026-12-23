@@ -1,0 +1,41 @@
+name: SportAPI connection test
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/sportapi-test.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify football fixtures and statistics
+        env:
+          SPORTAPI_API_KEY: ${{ secrets.SPORTAPI_API_KEY }}
+        run: |
+          python - <<'PY'
+          import os,json,urllib.request,urllib.error,datetime
+          key=os.environ['SPORTAPI_API_KEY']
+          assert key, 'Missing secret'
+          def get(path):
+              req=urllib.request.Request('https://sportapi.ai/api'+path,headers={'X-Api-Key':key})
+              try:
+                  with urllib.request.urlopen(req,timeout=25) as r: return json.load(r)
+              except urllib.error.HTTPError as e:
+                  raise SystemExit('HTTP '+str(e.code))
+          data=get('/fixtures/date/'+datetime.datetime.now(datetime.timezone.utc).date().isoformat())
+          assert data.get('success') is True and isinstance(data.get('data'),list)
+          rows=data['data']
+          print('Fixtures:',len(rows))
+          live=[x for x in rows if x.get('status') in ('LIVE','HT')]
+          print('Live fixtures:',len(live))
+          if rows: print('Fixture fields:',sorted(rows[0]))
+          for x in live[:3]:
+              d=get('/fixtures/'+str(x['id'])+'/stats')
+              print('Stats response fields:',sorted(d))
+              payload=d.get('data')
+              print('Stats payload type:',type(payload).__name__)
+              if isinstance(payload,dict): print('Stats fields:',sorted(payload))
+              elif isinstance(payload,list): print('Stats rows:',len(payload))
+          PY
