@@ -48,6 +48,13 @@ jobs:
           print('Status schema:',spec.get('components',{}).get('schemas',{}).get('MatchStatus'))
           print('Initial live count:',len(rows or []))
           if not rows:
+              for status in ['live','in_progress']:
+                  found=get('/v1/matches?'+urllib.parse.urlencode({'sport':'football','status':status,'limit':30}))
+                  print('Unrestricted live count:',status,len(found or []))
+                  if isinstance(found,list) and found:
+                      rows=found
+                      break
+          if not rows:
               for league in ['epl','laliga','bundesliga','seriea','ligue1','ucl','Africa Cup of Nations']:
                   for status in ['live','in_progress']:
                       q={'sport':'football','league':league,'status':status,'date':'today','limit':20}
@@ -57,6 +64,14 @@ jobs:
                           rows=found
                           break
                   if rows: break
+          if not rows:
+              from datetime import datetime,timezone
+              today=datetime.now(timezone.utc).date().isoformat()
+              found=get('/v1/matches?'+urllib.parse.urlencode({'sport':'football','date':today,'limit':30}))
+              print('ISO date count:',len(found or []))
+              if isinstance(found,list):
+                  print('ISO date statuses:',[r.get('status') for r in found if isinstance(r,dict)])
+                  rows=[r for r in found if isinstance(r,dict) and r.get('status') in ('live','in_progress')]
           print('Match data type:',type(rows).__name__)
           if isinstance(rows,dict):
               print('Match container fields:',list(rows))
