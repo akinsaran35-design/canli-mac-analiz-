@@ -1,0 +1,42 @@
+name: Footballdata coverage test
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/footballdata-coverage.yml'
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      FOOTBALLDATA_API_KEY: ${{ secrets.FOOTBALLDATA_API_KEY }}
+    steps:
+      - name: Check live coverage without exposing credentials
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request,urllib.error
+          key=os.environ.get('FOOTBALLDATA_API_KEY')
+          if not key: raise SystemExit('Missing secret')
+          def get(path):
+              req=urllib.request.Request('https://footballdata.io/api/v1'+path,headers={'Authorization':'Bearer '+key,'Accept':'application/json'})
+              try:
+                  with urllib.request.urlopen(req,timeout=20) as r: obj=json.load(r)
+              except urllib.error.HTTPError as e:
+                  raise SystemExit('HTTP '+str(e.code)+' at '+path)
+              if obj.get('success') is not True: raise SystemExit('API did not confirm success')
+              return obj.get('data')
+          usage=get('/account/usage')
+          print('Account authentication successful')
+          rows=get('/fixtures/live')
+          if not isinstance(rows,list): raise SystemExit('Unexpected live response shape')
+          print('Live fixtures:',len(rows))
+          for row in rows[:3]:
+              mid=row.get('match_id',row.get('id'))
+              if not str(mid).isdigit(): continue
+              data=get('/matches/'+str(mid)+'/stats')
+              stats=data.get('stats',{}) if isinstance(data,dict) else {}
+              print('Match',mid,'available metric names:',[k for k in ('xg','shots','corners','possession','attacks','dangerous_attacks','shots_on_target') if stats.get(k) is not None])
+          if not rows: print('No live fixtures; statistics coverage not verified')
+          PY
