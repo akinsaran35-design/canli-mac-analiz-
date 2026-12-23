@@ -1,0 +1,48 @@
+name: Sportmonks feed
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '*/5 * * * *'
+  push:
+    paths:
+      - '.github/workflows/sportmonks-feed.yml'
+permissions:
+  contents: write
+concurrency:
+  group: sportmonks-feed
+  cancel-in-progress: false
+jobs:
+  feed:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch permitted live scores
+        env:
+          TOKEN: ${{ secrets.SPORTMONKS_API_TOKEN }}
+        run: |
+          python - <<'PY'
+          import os,json,urllib.request,urllib.error,datetime
+          token=os.environ['TOKEN']
+          def get(path):
+              req=urllib.request.Request('https://api.sportmonks.com/v3/football/'+path,headers={'Authorization':token,'Accept':'application/json'})
+              with urllib.request.urlopen(req,timeout=30) as r: return json.load(r)
+          rows=get('livescores/inplay?include=participants;scores;state;league;periods')['data']
+          matches=[]
+          for f in rows:
+              teams={p.get('meta',{}).get('location'):p for p in f.get('participants',[])}
+              scores={s['score']['participant']:s['score']['goals'] for s in f.get('scores',[]) if s.get('description')=='CURRENT'}
+              if not all(k in teams and k in scores for k in ('home','away')): continue
+              periods=[p for p in f.get('periods',[]) if p.get('ticking')]
+              minute=periods[-1].get('minutes') if periods else None
+              matches.append(dict(id='sm-'+str(f['id']),l='sportmonks',league=(f.get('league') or {}).get('name','Football'),h=teams['home']['name'],a=teams['away']['name'],hs=scores['home'],**{'as':scores['away']},state='in',clock=str(minute) if minute is not None else '',when=f.get('starting_at'),final=False))
+          with open('sportmonks-live.json','w') as out: json.dump(dict(updatedAt=datetime.datetime.now(datetime.timezone.utc).isoformat(),matches=matches),out)
+          print('Live matches:',len(matches))
+          PY
+      - name: Commit snapshot
+        run: |
+          git config user.name github-actions
+          git config user.email github-actions@users.noreply.github.com
+          git add sportmonks-live.json
+          git diff --cached --quiet || git commit -m "Refresh Sportmonks live snapshot"
+          git pull --rebase
+          git push
