@@ -45,9 +45,12 @@ jobs:
           now=datetime.datetime.now(datetime.timezone.utc)
           for m in matches:
               old=previous.get(m['id'],{})
+              if old.get('statisticsAttemptAt'):
+                  m['statisticsAttemptAt']=old['statisticsAttemptAt']
               if old.get('statisticsAt') and old.get('statistics'):
                   m.update(statisticsAt=old['statisticsAt'],statistics=old['statistics'])
           def enrich(m):
+              m['statisticsAttemptAt']=now.isoformat()
               try:
                   req=urllib.request.Request('https://api.goal-api.com/v1/fixtures/'+m['id'][5:]+'/statistics',headers={'Authorization':'Bearer '+os.environ['GOAL_API_KEY']})
                   with urllib.request.urlopen(req,timeout=15) as response: d=json.load(response)['data']
@@ -59,10 +62,11 @@ jobs:
                       except (ValueError,TypeError,KeyError): continue
                       if all(math.isfinite(v) and v>=0 for v in pair): features[names[row['type']]]=pair
                   if 'shotsOnTarget' in features and 'shotsOffTarget' in features: features['totalShots']=[sum(x) for x in zip(features['shotsOnTarget'],features['shotsOffTarget'])]
-                  m.update(statistics=features,statisticsAt=now.isoformat())
+                  if features:
+                      m.update(statistics=features,statisticsAt=now.isoformat())
               except Exception as e: print('Statistics unavailable:',type(e).__name__)
           with ThreadPoolExecutor(max_workers=2) as pool:
-              list(pool.map(enrich,sorted(matches,key=lambda m:m.get('statisticsAt',''))[:2]))
+              list(pool.map(enrich,sorted(matches,key=lambda m:(m.get('statisticsAttemptAt') or m.get('statisticsAt',''),m['id']))[:2]))
           # Retain disappeared fixtures until an explicit final status is obtained.
           try:
               with open('goal-results.json') as f: archive=json.load(f)
@@ -70,7 +74,7 @@ jobs:
           for m in matches: archive[m['id']]=dict(m)
           pending=[m for k,m in archive.items() if k not in {x['id'] for x in matches} and not m.get('final')]
           # One additional request per run: total scheduled ceiling 1152 if unrestricted.
-          # Use only every fourth run, keeping scheduled total at 936/day.
+          # Use three result slots per hour, keeping nominal scheduled total at 936/day.
           if now.minute<5 or 20<=now.minute<25 or 40<=now.minute<45:
               for m in pending[:1]:
                   try:
