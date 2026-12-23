@@ -46,10 +46,17 @@ jobs:
                   print('HTTP',e.code,'path',path.split('?')[0])
           rows=get('/v1/matches?'+urllib.parse.urlencode(query))
           print('Status schema:',spec.get('components',{}).get('schemas',{}).get('MatchStatus'))
+          print('Initial live count:',len(rows or []))
           if not rows:
-              query.pop('date',None)
-              query['status']='finished'
-              rows=get('/v1/matches?'+urllib.parse.urlencode(query))
+              for league in ['epl','laliga','bundesliga','seriea','ligue1','ucl','Africa Cup of Nations']:
+                  for status in ['live','in_progress']:
+                      q={'sport':'football','league':league,'status':status,'date':'today','limit':20}
+                      found=get('/v1/matches?'+urllib.parse.urlencode(q))
+                      print('Live coverage:',league,status,len(found or []))
+                      if isinstance(found,list) and found:
+                          rows=found
+                          break
+                  if rows: break
           print('Match data type:',type(rows).__name__)
           if isinstance(rows,dict):
               print('Match container fields:',list(rows))
