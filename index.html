@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#0b0d0c" />
-  <title>Canlı Tahmin · Canlı Futbol</title>
+  <title>Canlı Tahmin · Strict OCR</title>
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <style>
     :root {
@@ -17,202 +17,130 @@
       --accent: #76e31a;
       --accent-dim: rgba(118, 227, 26, 0.14);
       --warn: #d8a33a;
+      --danger: #e5534b;
       --radius: 16px;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html, body { width: 100%; max-width: 100vw; overflow-x: hidden; background: var(--bg); color: var(--text); }
     body {
-      background: var(--bg);
-      color: var(--text);
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-      padding-bottom: 84px;
-      min-height: 100vh;
+      padding-bottom: 92px;
+      min-height: 100dvh;
     }
 
     .topbar {
       position: sticky; top: 0; z-index: 50;
-      display: flex; align-items: center; justify-content: space-between;
-      padding: 14px 16px;
-      background: rgba(11, 13, 12, 0.92);
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 12px 14px;
+      background: rgba(11, 13, 12, 0.94);
       backdrop-filter: blur(10px);
       border-bottom: 1px solid #181c19;
     }
-    .brand { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+    .brand { display: flex; align-items: center; gap: 10px; cursor: pointer; min-width: 0; }
     .brand-icon {
-      width: 34px; height: 34px; border-radius: 10px;
-      background: var(--accent-dim); display: grid; place-items: center;
-      color: var(--accent);
+      width: 34px; height: 34px; border-radius: 10px; flex-shrink: 0;
+      background: var(--accent-dim); display: grid; place-items: center; color: var(--accent);
     }
-    .brand-title { font-weight: 700; font-size: 16px; line-height: 1.1; }
-    .brand-sub { font-size: 10px; letter-spacing: 1.6px; color: var(--muted); text-transform: uppercase; margin-top: 2px; }
+    .brand-title { font-weight: 700; font-size: 15px; line-height: 1.1; white-space: nowrap; }
+    .brand-sub { font-size: 10px; letter-spacing: 1.4px; color: var(--muted); text-transform: uppercase; margin-top: 2px; }
 
     .btn-pill {
-      display: inline-flex; align-items: center; gap: 6px;
-      padding: 8px 13px; border-radius: 999px;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      padding: 8px 12px; border-radius: 999px;
       background: var(--surface-2); border: 1px solid var(--border);
-      color: var(--text); font-size: 12px; font-weight: 600; cursor: pointer;
+      color: var(--text); font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap;
     }
     .btn-pill.primary { background: var(--accent); color: #0a1006; border-color: var(--accent); }
+    .btn-pill.warn { background: rgba(216,163,58,0.16); color: #f2cf84; border-color: rgba(216,163,58,0.45); }
 
-    .container { padding: 14px 16px; max-width: 560px; margin: 0 auto; }
+    .container { width: 100%; max-width: 560px; margin: 0 auto; padding: 12px 14px; }
 
     .ocr-box {
-      background: linear-gradient(180deg, rgba(118,227,26,0.10), rgba(19,22,20,0.95));
+      background: linear-gradient(180deg, rgba(118,227,26,0.10), rgba(19,22,20,0.96));
       border: 1px dashed rgba(118,227,26,0.45);
-      border-radius: 16px; padding: 14px; margin-bottom: 14px;
-      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      border-radius: 16px; padding: 14px; margin-bottom: 12px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
     }
     .ocr-box strong { display: block; font-size: 14px; margin-bottom: 3px; }
-    .ocr-box span { font-size: 12px; color: var(--muted); }
-    .ocr-status {
-      font-size: 12px; color: var(--accent); margin: -6px 0 12px 4px; font-weight: 600;
-    }
+    .ocr-box span { display: block; font-size: 12px; color: var(--muted); line-height: 1.35; }
 
-    .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 16px; }
-    .tab-btn {
-      padding: 11px 10px; border-radius: 999px; border: 1px solid var(--border);
-      background: var(--surface); color: var(--muted); font-size: 14px; font-weight: 600;
-      cursor: pointer;
+    .banner {
+      border-radius: 14px; padding: 11px 13px; font-size: 12.5px; line-height: 1.45; margin-bottom: 12px;
+      border: 1px solid var(--border); background: var(--surface);
     }
-    .tab-btn.active { background: #f2f4f3; color: #0b0d0c; border-color: #f2f4f3; }
+    .banner.warn { border-color: rgba(216,163,58,0.45); background: rgba(216,163,58,0.1); color: #f0d297; }
+    .banner.err { border-color: rgba(229,83,75,0.5); background: rgba(229,83,75,0.12); color: #f6b4b0; }
+    .banner.ok { border-color: rgba(118,227,26,0.45); background: rgba(118,227,26,0.1); color: #c7f79b; }
 
-    .match-card {
-      position: relative; overflow: hidden;
+    .card {
       background: var(--surface); border: 1px solid var(--border);
-      border-radius: var(--radius); padding: 14px 16px; margin-bottom: 12px;
-      cursor: pointer;
+      border-radius: var(--radius); padding: 14px; margin-bottom: 12px;
     }
-    .match-card::before {
+    .hero { text-align: center; position: relative; overflow: hidden; }
+    .hero::before {
       content: ""; position: absolute; left: 0; top: 14px; bottom: 14px; width: 3px;
       border-radius: 0 3px 3px 0; background: var(--accent);
     }
-    .mc-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
-    .league { font-size: 11px; letter-spacing: 0.9px; color: var(--muted); text-transform: uppercase; font-weight: 600; }
-    .live-badge {
-      display: inline-flex; align-items: center; gap: 6px;
-      padding: 4px 10px; border-radius: 999px;
+    .hero-grid { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; }
+    .team-lbl { font-size: 14px; font-weight: 700; word-break: break-word; }
+    .score-box { font-size: 32px; font-weight: 800; letter-spacing: 2px; font-variant-numeric: tabular-nums; }
+    .chip {
+      display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px;
+      font-size: 10px; font-weight: 800; letter-spacing: 0.6px; text-transform: uppercase;
       background: var(--accent-dim); color: var(--accent);
-      font-size: 11px; font-weight: 700; letter-spacing: 0.5px;
     }
-    .live-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); animation: pulse 1.4s infinite; }
-    @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.3; } }
-
-    .mc-score {
-      display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px;
-      margin-bottom: 14px;
-    }
-    .team-side { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 15px; }
-    .team-side.away { justify-content: flex-end; text-align: right; }
-    .badge {
-      min-width: 34px; height: 34px; border-radius: 10px;
-      background: #1f2421; border: 1px solid #2c332e;
-      display: grid; place-items: center; font-size: 10px; font-weight: 800; color: #dbe2dd;
-    }
-    .score-num { font-size: 24px; font-weight: 800; letter-spacing: 2px; font-variant-numeric: tabular-nums; }
-    .mc-foot {
-      display: flex; justify-content: space-between; align-items: center;
-      padding-top: 10px; border-top: 1px solid #1e2320; font-size: 13px; color: var(--muted);
-    }
-    .mc-foot strong { color: var(--accent); }
-
-    .detail-hero {
-      background: var(--surface); border: 1px solid var(--border);
-      border-radius: 20px; padding: 18px 16px; text-align: center; margin-bottom: 16px;
-    }
-    .dh-teams { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; margin-bottom: 10px; }
-    .dh-badge {
-      width: 48px; height: 48px; border-radius: 14px; margin: 0 auto 8px;
-      background: #1f2421; border: 1px solid #2e3530; display: grid; place-items: center;
-      font-weight: 800; font-size: 13px;
-    }
-    .dh-score { font-size: 36px; font-weight: 800; letter-spacing: 3px; font-variant-numeric: tabular-nums; }
-    .dh-meta { font-size: 11px; color: var(--muted); letter-spacing: 0.8px; text-transform: uppercase; margin-top: 10px; }
+    .chip.warn { background: rgba(216,163,58,0.16); color: var(--warn); }
+    .chip.err { background: rgba(229,83,75,0.16); color: var(--danger); }
 
     .section-head {
       display: flex; justify-content: space-between; align-items: center;
-      margin: 18px 0 10px; font-size: 12px; font-weight: 700;
-      letter-spacing: 1px; color: var(--muted); text-transform: uppercase;
+      margin: 14px 0 8px; font-size: 11.5px; font-weight: 700;
+      letter-spacing: 0.9px; color: var(--muted); text-transform: uppercase;
     }
 
-    .event-row {
-      display: flex; align-items: center; gap: 10px;
-      background: var(--surface); border: 1px solid #1d221f;
-      border-radius: 12px; padding: 10px 12px; margin-bottom: 6px; font-size: 13px;
-    }
-    .event-row.away { justify-content: flex-end; }
-    .ev-min { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12px; min-width: 26px; }
-    .ev-card { width: 10px; height: 14px; border-radius: 2px; background: #f2b705; display: inline-block; }
-    .ev-goal {
-      width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--accent);
-      display: grid; place-items: center; font-size: 8px; color: var(--accent); font-weight: 900;
-    }
+    .stat-row { margin-bottom: 12px; }
+    .stat-row:last-child { margin-bottom: 0; }
+    .stat-top { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; margin-bottom: 5px; }
+    .stat-val { font-weight: 700; font-variant-numeric: tabular-nums; min-width: 44px; }
+    .stat-val.r { text-align: right; }
+    .stat-lbl { color: var(--muted); text-align: center; flex: 1; }
+    .bar-track { height: 5px; border-radius: 99px; background: #252b27; overflow: hidden; }
+    .bar-fill { height: 100%; background: var(--accent); border-radius: 99px; }
 
-    .stats-card {
-      background: var(--surface); border: 1px solid var(--border);
-      border-radius: var(--radius); padding: 14px 16px;
-    }
-    .stat-item { margin-bottom: 14px; }
-    .stat-item:last-child { margin-bottom: 0; }
-    .stat-labels { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 6px; }
-    .stat-labels .val { font-weight: 700; font-variant-numeric: tabular-nums; }
-    .stat-labels .lbl { color: var(--muted); }
-    .bar-track { height: 5px; border-radius: 99px; background: #262c28; overflow: hidden; }
-    .bar-fill { height: 100%; background: var(--accent); border-radius: 99px; transition: width 0.3s ease; }
-
-    .pred-card {
-      background: var(--surface); border: 1px solid var(--border);
-      border-radius: var(--radius); padding: 14px 16px; margin-bottom: 12px;
-    }
-    .pred-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
-    .pred-title { font-weight: 700; font-size: 15px; }
-    .status-chip {
-      padding: 4px 10px; border-radius: 999px; font-size: 10px; font-weight: 800;
-      letter-spacing: 0.7px; text-transform: uppercase;
-      background: var(--accent-dim); color: var(--accent);
-    }
-    .opts-grid { display: grid; gap: 8px; }
-    .opts-grid.cols-3 { grid-template-columns: repeat(3, 1fr); }
-    .opts-grid.cols-2 { grid-template-columns: repeat(2, 1fr); }
-
-    .opt-box {
+    .opts-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .opts-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    .opt {
       background: var(--surface-2); border: 1px solid var(--border);
-      border-radius: 12px; padding: 11px 10px; cursor: pointer; text-align: left;
+      border-radius: 12px; padding: 10px; text-align: left; cursor: pointer; color: var(--text);
     }
-    .opt-box.selected, .opt-box.won {
-      background: rgba(118,227,26,0.1); border-color: var(--accent);
-    }
-    .opt-top { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
-    .opt-pct { font-size: 19px; font-weight: 800; color: var(--text); font-variant-numeric: tabular-nums; }
-    .opt-odd { font-size: 12px; color: var(--muted); margin-top: 2px; font-variant-numeric: tabular-nums; }
-    .pred-note { font-size: 12px; color: var(--muted); margin-top: 10px; line-height: 1.4; }
+    .opt.sel { border-color: var(--accent); background: rgba(118,227,26,0.12); }
+    .opt.disabled { opacity: 0.45; cursor: not-allowed; }
+    .opt-pct { font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; margin-top: 4px; }
+    .opt-odd { font-size: 12px; color: var(--muted); margin-top: 2px; }
 
     .modal-backdrop {
-      position: fixed; inset: 0; background: rgba(0,0,0,0.78); z-index: 100;
+      position: fixed; inset: 0; background: rgba(0,0,0,0.82); z-index: 120;
       display: none; align-items: flex-end; justify-content: center;
     }
     .modal-backdrop.open { display: flex; }
     .modal {
-      width: 100%; max-width: 520px; background: #141815;
-      border-top-left-radius: 20px; border-top-right-radius: 20px;
-      border: 1px solid var(--border); padding: 18px 16px 26px;
+      width: 100%; max-width: 540px; max-height: 88dvh; overflow-y: auto;
+      background: #141815; border-top-left-radius: 20px; border-top-right-radius: 20px;
+      border: 1px solid var(--border); padding: 16px 14px 26px;
     }
-    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0 16px; }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0 14px; }
     .field label { display: block; font-size: 11px; color: var(--muted); margin-bottom: 4px; }
     .field input {
-      width: 100%; background: #0d100e; border: 1px solid var(--border);
-      color: var(--text); border-radius: 10px; padding: 10px; font-size: 14px;
-    }
-
-    .disclaimer {
-      font-size: 12px; color: var(--muted); line-height: 1.5; margin-top: 14px;
-      padding: 12px 14px; background: var(--surface); border-radius: 12px; border: 1px solid #1e2320;
+      width: 100%; background: #0c0f0d; border: 1px solid var(--border);
+      color: var(--text); border-radius: 10px; padding: 9px 10px; font-size: 14px;
     }
 
     .bottom-nav {
       position: fixed; bottom: 0; left: 0; right: 0; z-index: 60;
       display: grid; grid-template-columns: repeat(4, 1fr);
       background: rgba(11, 13, 12, 0.96); backdrop-filter: blur(12px);
-      border-top: 1px solid #1d221f; padding: 8px 0 10px;
+      border-top: 1px solid #1d221f; padding: 8px 0 12px;
     }
     .nav-btn {
       background: none; border: none; color: var(--muted);
@@ -221,474 +149,510 @@
     }
     .nav-btn.active { color: var(--accent); }
     .nav-btn.active::before {
-      content: ""; position: absolute; top: -9px; width: 42px; height: 2px;
+      content: ""; position: absolute; top: -9px; width: 38px; height: 2px;
       background: var(--accent); border-radius: 99px;
     }
-    .nav-badge {
-      position: absolute; top: -4px; right: 24%;
-      background: var(--accent); color: #0a1006; font-size: 10px; font-weight: 800;
-      min-width: 16px; height: 16px; border-radius: 99px; display: grid; place-items: center;
-    }
     .hidden { display: none !important; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; color: var(--muted); white-space: pre-wrap; word-break: break-word; }
   </style>
 </head>
 <body>
 
   <header class="topbar">
-    <div class="brand" onclick="goHome()">
+    <div class="brand" onclick="switchView('live')">
       <div class="brand-icon">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="2 12 6 12 9 3 15 21 18 12 22 12"/></svg>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><polyline points="2 12 6 12 9 3 15 21 18 12 22 12"/></svg>
       </div>
       <div>
         <div class="brand-title">Canlı Tahmin</div>
-        <div class="brand-sub">Canlı Futbol</div>
+        <div class="brand-sub">Strict OCR</div>
       </div>
     </div>
     <div style="display:flex;gap:6px;">
-      <label class="btn-pill primary" for="ocrInput">SS Yükle</label>
-      <input id="ocrInput" type="file" accept="image/*" class="hidden" onchange="handleOCR(event)" />
-      <button class="btn-pill" onclick="openEditModal()">Düzenle</button>
+      <label class="btn-pill primary" for="ocrMultiInput">SS Seç</label>
+      <input id="ocrMultiInput" type="file" accept="image/*" multiple class="hidden" onchange="handleMultiOCR(event)" />
+      <button class="btn-pill" onclick="openVerifyModal()">Doğrula</button>
     </div>
   </header>
 
   <main class="container" id="app"></main>
 
-  <div class="modal-backdrop" id="editModal">
+  <div class="modal-backdrop" id="verifyModal">
     <div class="modal">
       <div style="display:flex;justify-content:space-between;align-items:center;">
-        <strong>Canlı İstatistiği Güncelle</strong>
-        <button class="btn-pill" onclick="closeEditModal()">Kapat</button>
+        <strong>Veri Doğrulama & Giriş</strong>
+        <button class="btn-pill" onclick="closeVerifyModal()">Kapat</button>
       </div>
-      <div class="form-grid" id="editFields"></div>
-      <button class="btn-pill primary" style="width:100%;justify-content:center;padding:12px;" onclick="saveEditedStats()">Olasılıkları Yeniden Hesapla</button>
+      <div class="form-grid" id="verifyFields"></div>
+      <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;margin-bottom:12px;color:#d7e0da;">
+        <input type="checkbox" id="confirmMinuteScore" />
+        Dakika ve skorun ekran görüntüsüyle birebir aynı olduğunu doğruluyorum.
+      </label>
+      <button class="btn-pill primary" style="width:100%;padding:12px;" onclick="saveVerifiedState()">Doğrula ve Kaydet</button>
     </div>
   </div>
 
   <nav class="bottom-nav">
-    <button class="nav-btn active" data-view="live" onclick="switchView('live')">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="2 12 6 12 9 3 15 21 18 12 22 12"/></svg>
-      <span>Canlı</span>
-    </button>
-    <button class="nav-btn" data-view="coupon" onclick="switchView('coupon')">
-      <span class="nav-badge hidden" id="couponCount">0</span>
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/></svg>
-      <span>Kupon</span>
-    </button>
-    <button class="nav-btn" data-view="history" onclick="switchView('history')">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>
-      <span>Geçmiş</span>
-    </button>
-    <button class="nav-btn" data-view="about" onclick="switchView('about')">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
-      <span>Hakkında</span>
-    </button>
+    <button class="nav-btn active" data-view="live" onclick="switchView('live')"><span>Canlı</span></button>
+    <button class="nav-btn" data-view="coupon" onclick="switchView('coupon')"><span>Kupon</span></button>
+    <button class="nav-btn" data-view="history" onclick="switchView('history')"><span>Geçmiş</span></button>
+    <button class="nav-btn" data-view="about" onclick="switchView('about')"><span>Hakkında</span></button>
   </nav>
 
 <script>
-const DEFAULT_MATCHES = [
-  {
-    id: "gs-fb", status: "live", league: "SÜPER LİG · TÜRKİYE", stadium: "RAMS PARK", kickoff: "21:54",
-    min: 63, home: "Galatasaray", homeCode: "GAL", away: "Fenerbahçe", awayCode: "FEN",
-    hg: 2, ag: 1, poss: [58, 42], shots: [14, 9], sot: [6, 4], corners: [7, 3], dangerous: [41, 28], xg: [1.8, 1.1],
-    events: [
-      { min: 12, side: "home", type: "goal", text: "Icardi · Normal Gol" },
-      { min: 27, side: "away", type: "yellow", text: "Djiku" },
-      { min: 39, side: "away", type: "goal", text: "Tadic · Penaltı" },
-      { min: 51, side: "home", type: "goal", text: "Barış Alper · Normal Gol" },
-      { min: 58, side: "home", type: "yellow", text: "Torreira" }
-    ]
+// Sahte maç veya fallback veri YOK. Tüm okunamayan alanlar null kalır.
+const EMPTY_SESSION = {
+  home: null,
+  away: null,
+  minute: null,          // number | null
+  score: null,           // [homeGoals, awayGoals] | null
+  verifiedMinuteScore: false,
+  stats: {
+    xg: null,            // [home, away] | null
+    shots: null,         // [home, away] | null
+    sot: null,           // [home, away] | null (isabetli şut)
+    poss: null,          // [home, away] | null (topla oynama %)
+    corners: null,       // [home, away] | null
+    boxTouches: null     // [home, away] | null (rakip ceza sahasında topla buluşma)
   },
-  {
-    id: "ars-liv", status: "live", league: "PREMİER LİG · İNGİLTERE", stadium: "EMIRATES STADIUM", kickoff: "22:20",
-    min: 34, home: "Arsenal", homeCode: "ARS", away: "Liverpool", awayCode: "LIV",
-    hg: 1, ag: 1, poss: [54, 46], shots: [8, 6], sot: [3, 3], corners: [4, 2], dangerous: [24, 19], xg: [1.0, 0.8],
-    events: [
-      { min: 14, side: "home", type: "goal", text: "Saka · Normal Gol" },
-      { min: 28, side: "away", type: "goal", text: "Salah · Normal Gol" }
-    ]
-  },
-  {
-    id: "rma-bar", status: "live", league: "LA LİGA · İSPANYA", stadium: "SANTIAGO BERNABÉU", kickoff: "21:30",
-    min: 78, home: "Real Madrid", homeCode: "RMA", away: "Barcelona", awayCode: "BAR",
-    hg: 1, ag: 1, poss: [47, 53], shots: [15, 13], sot: [5, 5], corners: [6, 5], dangerous: [39, 42], xg: [1.6, 1.5],
-    events: [
-      { min: 22, side: "home", type: "goal", text: "Vinicius Jr · Normal Gol" },
-      { min: 64, side: "away", type: "goal", text: "Lewandowski · Normal Gol" }
-    ]
-  },
-  {
-    id: "bay-bvb", status: "live", league: "BUNDESLİGA · ALMANYA", stadium: "ALLIANZ ARENA", kickoff: "22:45",
-    min: 12, home: "Bayern Münih", homeCode: "BAY", away: "Dortmund", awayCode: "BVB",
-    hg: 0, ag: 0, poss: [63, 37], shots: [4, 1], sot: [2, 0], corners: [3, 0], dangerous: [14, 5], xg: [0.5, 0.1],
-    events: []
-  }
-];
+  sources: [],           // [{ name, conflicts, rawLines }]
+  conflicts: []
+};
 
-let matches = JSON.parse(localStorage.getItem("ct_matches") || "null") || DEFAULT_MATCHES;
-let coupon = JSON.parse(localStorage.getItem("ct_coupon") || "[]");
-let history = JSON.parse(localStorage.getItem("ct_history") || "[]");
+let session = structuredClone(EMPTY_SESSION);
+let coupon = JSON.parse(localStorage.getItem("ct_strict_coupon") || "[]");
+let history = JSON.parse(localStorage.getItem("ct_strict_history") || "[]");
 let currentView = "live";
-let currentFilter = "live";
-let selectedMatchId = null;
-let ocrStatusText = "";
+let ocrStatus = "";
+let ocrError = "";
+
+function switchView(v) {
+  currentView = v;
+  document.querySelectorAll(".nav-btn").forEach(b => b.classList.toggle("active", b.dataset.view === v));
+  render();
+}
+
+function isPair(v) {
+  return Array.isArray(v) && v.length === 2 && Number.isFinite(v[0]) && Number.isFinite(v[1]);
+}
+
+function getValidationIssues(s) {
+  const issues = [];
+  if (!Number.isFinite(s.minute) || s.minute < 0 || s.minute > 125) issues.push("Dakika okunamadı veya geçersiz.");
+  if (!isPair(s.score)) issues.push("Skor okunamadı.");
+  if (!s.verifiedMinuteScore) issues.push("Dakika ve skor kullanıcı tarafından doğrulanmadı.");
+  if (!isPair(s.stats.xg)) issues.push("xG eksik.");
+  if (!isPair(s.stats.shots)) issues.push("Toplam şut eksik.");
+  if (!isPair(s.stats.sot)) issues.push("İsabetli şut eksik.");
+  if (!isPair(s.stats.poss)) issues.push("Topla oynama eksik.");
+  if (!isPair(s.stats.corners)) issues.push("Korner eksik.");
+  if (!isPair(s.stats.boxTouches)) issues.push("Rakip ceza sahasında topla buluşma eksik.");
+  if (s.conflicts.length) issues.push(...s.conflicts);
+  return issues;
+}
+
+// Canvas ön işleme (kontrast artırma + gri tonlama)
+async function preprocessImage(file) {
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(2.2, Math.max(1.4, 1400 / Math.max(bitmap.width, bitmap.height)));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  const ctx = canvas.getContext("2d");
+  ctx.filter = "grayscale(1) contrast(1.85) brightness(1.08)";
+  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  return canvas;
+}
+
+function normalizeNum(str) {
+  const n = parseFloat(String(str).replace(",", ".").replace("%", "").trim());
+  return Number.isFinite(n) ? n : null;
+}
+
+// Satır ve yatay koordinat (bbox) bazlı ayrıştırıcı
+function parseOcrData(data) {
+  const lines = (data.lines || [])
+    .map(l => ({
+      text: (l.text || "").trim(),
+      bbox: l.bbox || { x0: 0, x1: 1, y0: 0, y1: 0 },
+      words: (l.words || []).map(w => ({
+        text: (w.text || "").trim(),
+        bbox: w.bbox || { x0: 0, x1: 0, y0: 0, y1: 0 }
+      }))
+    }))
+    .filter(l => l.text.length > 0);
+
+  const fullText = lines.map(l => l.text).join("\n");
+
+  // Dakika
+  const minMatch = fullText.match(/\b(\d{1,3})\s*['’]\b/) || fullText.match(/\bCANLI\s*[·•-]?\s*(\d{1,3})\b/i);
+  const minute = minMatch ? Number(minMatch[1]) : null;
+
+  // Skor (örn. 2 : 1 veya 2-1)
+  const scoreMatch = fullText.match(/\b(\d{1,2})\s*[:\-]\s*(\d{1,2})\b/);
+  const score = scoreMatch ? [Number(scoreMatch[1]), Number(scoreMatch[2])] : null;
+
+  // Satır + yatay koordinat eşleştirme (sol taraf ev, sağ taraf deplasman)
+  function matchMetric(patterns, isPercent = false) {
+    for (let i = 0; i < lines.length; i++) {
+      const low = lines[i].text.toLowerCase();
+      if (!patterns.some(p => low.includes(p))) continue;
+
+      const labelBox = lines[i].bbox;
+      const labelCenter = (labelBox.x0 + labelBox.x1) / 2;
+      const labelMidY = (labelBox.y0 + labelBox.y1) / 2;
+      const lineH = Math.max(18, labelBox.y1 - labelBox.y0);
+
+      // Aynı satır veya hemen alt/üst sayı satırındaki kelimeleri topla
+      const candidates = lines
+        .filter(other => Math.abs(((other.bbox.y0 + other.bbox.y1) / 2) - labelMidY) <= lineH * 1.15)
+        .flatMap(other => other.words)
+        .map(w => {
+          const clean = w.text.replace(/[^\d.,%]/g, "");
+          const val = normalizeNum(clean);
+          const cx = (w.bbox.x0 + w.bbox.x1) / 2;
+          return val !== null ? { val, cx, raw: w.text } : null;
+        })
+        .filter(Boolean);
+
+      if (isPercent) {
+        const pcts = candidates.filter(c => c.val >= 0 && c.val <= 100);
+        const left = pcts.filter(c => c.cx < labelCenter).sort((a, b) => a.cx - b.cx)[0];
+        const right = pcts.filter(c => c.cx > labelCenter).sort((a, b) => b.cx - a.cx)[0];
+        if (left && right) return [left.val, right.val];
+      } else {
+        const left = candidates.filter(c => c.cx < labelCenter).sort((a, b) => a.cx - b.cx)[0];
+        const right = candidates.filter(c => c.cx > labelCenter).sort((a, b) => b.cx - a.cx)[0];
+        if (left && right) return [left.val, right.val];
+      }
+
+      // Yedek: satır içindeki iki sayı
+      const nums = (lines[i].text.match(/\d+(?:[.,]\d+)?/g) || []).map(normalizeNum).filter(n => n !== null);
+      if (nums.length >= 2) return [nums[0], nums[nums.length - 1]];
+    }
+    return null;
+  }
+
+  return {
+    minute,
+    score,
+    xg: matchMetric(["xg", "gol beklentisi", "beklenti"]),
+    shots: matchMetric(["toplam şut", "şutlar", "şut"]),
+    sot: matchMetric(["isabetli şut", "isabetli"]),
+    poss: matchMetric(["topla oynama", "topa sahip olma", "sahip olma"], true),
+    corners: matchMetric(["korner", "köşe vuruşu"]),
+    boxTouches: matchMetric(["ceza sahasında", "rakip ceza sahası", "topla buluşma", "touch in box"]),
+    rawLines: lines.map(l => l.text)
+  };
+}
+
+function mergeMetric(currentVal, nextVal, label, conflicts, sourceName) {
+  if (!isPair(nextVal)) return currentVal;
+  if (!isPair(currentVal)) return nextVal;
+  if (currentVal[0] !== nextVal[0] || currentVal[1] !== nextVal[1]) {
+    conflicts.push(`${label} çelişkisi (${sourceName}): [${currentVal.join("-")}] vs [${nextVal.join("-")}]`);
+  }
+  return currentVal;
+}
+
+async function handleMultiOCR(e) {
+  const files = Array.from(e.target.files || []);
+  if (!files.length) return;
+
+  ocrError = "";
+  session = structuredClone(EMPTY_SESSION);
+  ocrStatus = `${files.length} ekran görüntüsü hazırlanıyor...`;
+  render();
+
+  let worker;
+  try {
+    worker = await Tesseract.createWorker("tur+eng", 1, {
+      logger: m => {
+        if (m.status === "recognizing text") {
+          ocrStatus = `OCR çalışıyor (%${Math.round(m.progress * 100)})...`;
+          render();
+        }
+      }
+    });
+
+    for (const file of files) {
+      const canvas = await preprocessImage(file);
+      const { data } = await worker.recognize(canvas, {}, { blocks: true, text: true });
+      const parsed = parseOcrData(data);
+
+      const srcConflicts = [];
+      if (Number.isFinite(parsed.minute)) {
+        if (session.minute !== null && session.minute !== parsed.minute) {
+          srcConflicts.push(`Dakika çelişkisi (${file.name}): ${session.minute}' vs ${parsed.minute}'`);
+        } else session.minute = parsed.minute;
+      }
+      if (isPair(parsed.score)) {
+        if (isPair(session.score) && (session.score[0] !== parsed.score[0] || session.score[1] !== parsed.score[1])) {
+          srcConflicts.push(`Skor çelişkisi (${file.name}): ${session.score.join("-")} vs ${parsed.score.join("-")}`);
+        } else session.score = parsed.score;
+      }
+
+      session.stats.xg = mergeMetric(session.stats.xg, parsed.xg, "xG", srcConflicts, file.name);
+      session.stats.shots = mergeMetric(session.stats.shots, parsed.shots, "Toplam şut", srcConflicts, file.name);
+      session.stats.sot = mergeMetric(session.stats.sot, parsed.sot, "İsabetli şut", srcConflicts, file.name);
+      session.stats.poss = mergeMetric(session.stats.poss, parsed.poss, "Topla oynama", srcConflicts, file.name);
+      session.stats.corners = mergeMetric(session.stats.corners, parsed.corners, "Korner", srcConflicts, file.name);
+      session.stats.boxTouches = mergeMetric(session.stats.boxTouches, parsed.boxTouches, "Ceza sahası buluşma", srcConflicts, file.name);
+
+      session.conflicts.push(...srcConflicts);
+      session.sources.push({ name: file.name, conflicts: srcConflicts, rawLines: parsed.rawLines });
+    }
+
+    ocrStatus = `${files.length} ekran görüntüsü işlendi. Dakika ve skoru doğrulayın.`;
+    openVerifyModal();
+  } catch (err) {
+    ocrError = "OCR işlemi başarısız oldu. Eksik/eski veri kullanılmadı.";
+  } finally {
+    if (worker) await worker.terminate();
+    e.target.value = "";
+    render();
+  }
+}
 
 function fact(n) { let r = 1; for (let i = 2; i <= n; i++) r *= i; return r; }
 function poisson(k, lam) { return lam <= 0 ? (k === 0 ? 1 : 0) : (Math.pow(lam, k) * Math.exp(-lam)) / fact(k); }
 
-function calcLiveModel(m) {
-  const minsLeft = Math.max(2, 92 - m.min);
-  const ratio = minsLeft / Math.max(15, m.min);
-  const homeTempo = (m.xg[0] * 0.65) + (m.sot[0] * 0.14) + (m.shots[0] * 0.03);
-  const awayTempo = (m.xg[1] * 0.65) + (m.sot[1] * 0.14) + (m.shots[1] * 0.03);
-  const lamH = Math.max(0.05, Math.min(2.8, homeTempo * ratio * 0.85));
-  const lamA = Math.max(0.05, Math.min(2.6, awayTempo * ratio * 0.85));
+// Tahmin yalnızca tüm zorunlu veriler tam ve doğrulanmışsa üretilir
+function computeModelIfValid(s) {
+  if (getValidationIssues(s).length > 0) return null;
+
+  const minsLeft = Math.max(1, 92 - s.minute);
+  const ratio = minsLeft / Math.max(10, s.minute);
+  const [xgH, xgA] = s.stats.xg;
+  const [shH, shA] = s.stats.shots;
+  const [sotH, sotA] = s.stats.sot;
+  const [boxH, boxA] = s.stats.boxTouches;
+
+  const lamH = Math.max(0.05, Math.min(2.8, (xgH * 0.6 + sotH * 0.12 + shH * 0.02 + boxH * 0.015) * ratio * 0.75));
+  const lamA = Math.max(0.05, Math.min(2.6, (xgA * 0.6 + sotA * 0.12 + shA * 0.02 + boxA * 0.015) * ratio * 0.75));
 
   let pH = 0, pD = 0, pA = 0, pOver25 = 0, pBtts = 0;
   for (let h = 0; h <= 6; h++) {
     for (let a = 0; a <= 6; a++) {
       const p = poisson(h, lamH) * poisson(a, lamA);
-      const fh = m.hg + h, fa = m.ag + a;
+      const fh = s.score[0] + h, fa = s.score[1] + a;
       if (fh > fa) pH += p; else if (fh === fa) pD += p; else pA += p;
       if (fh + fa >= 3) pOver25 += p;
       if (fh > 0 && fa > 0) pBtts += p;
     }
   }
-  const lamTotal = lamH + lamA;
-  const pNextH = lamH / lamTotal, pNextA = lamA / lamTotal;
-  const toOdd = p => p > 0.02 ? (1 / p).toFixed(2).replace(".", ",") : "—";
+  const totalLam = lamH + lamA;
+  const toOdd = p => p > 0.02 ? (1 / p).toFixed(2) : null;
 
   return {
-    lamH, lamA, lamTotal,
+    lamTotal: totalLam,
     ms: [Math.round(pH * 100), Math.round(pD * 100), Math.round(pA * 100)],
     msOdds: [toOdd(pH), toOdd(pD), toOdd(pA)],
-    over25: Math.round(pOver25 * 100),
-    under25: 100 - Math.round(pOver25 * 100),
-    over25Won: m.hg + m.ag >= 3,
-    bttsYes: Math.round(pBtts * 100),
-    bttsNo: 100 - Math.round(pBtts * 100),
-    bttsWon: m.hg > 0 && m.ag > 0,
-    nextH: Math.round(pNextH * 100),
-    nextA: Math.round(pNextA * 100),
-    nextOdds: [toOdd(pNextH), toOdd(pNextA)]
+    over25: s.score[0] + s.score[1] >= 3 ? 100 : Math.round(pOver25 * 100),
+    btts: (s.score[0] > 0 && s.score[1] > 0) ? 100 : Math.round(pBtts * 100),
+    nextH: Math.round((lamH / totalLam) * 100),
+    nextA: Math.round((lamA / totalLam) * 100)
   };
 }
 
-// Otomatik Ekran Görüntüsü Okuyucu (Tesseract.js)
-async function handleOCR(e) {
-  const file = e.target.files?.[0];
-  if (!file) return;
-  ocrStatusText = "Ekran görüntüsü okunuyor (%0)...";
-  render();
-  try {
-    const worker = await Tesseract.createWorker("tur+eng", 1, {
-      logger: msg => {
-        if (msg.status === "recognizing text") {
-          ocrStatusText = `Okunuyor (%${Math.round(msg.progress * 100)})...`;
-          render();
-        }
-      }
-    });
-    const { data: { text } } = await worker.recognize(file);
-    await worker.terminate();
-
-    const parsed = parseMackolikText(text);
-    const target = matches.find(x => x.id === (selectedMatchId || matches[0].id));
-    if (parsed.min) target.min = parsed.min;
-    if (parsed.score) { target.hg = parsed.score[0]; target.ag = parsed.score[1]; }
-    if (parsed.xg) target.xg = parsed.xg;
-    if (parsed.shots) target.shots = parsed.shots;
-    if (parsed.sot) target.sot = parsed.sot;
-    if (parsed.corners) target.corners = parsed.corners;
-
-    localStorage.setItem("ct_matches", JSON.stringify(matches));
-    selectedMatchId = target.id;
-    currentView = "detail";
-    ocrStatusText = "Görüntü okundu! Değerleri kontrol edip Düzenle'den onaylayabilirsin.";
-    render();
-  } catch (err) {
-    ocrStatusText = "Görüntü okunamadı. Daha net bir ekran görüntüsü dene.";
-    render();
-  } finally {
-    e.target.value = "";
-  }
+function openVerifyModal() {
+  const st = session.stats;
+  const v = (pair, idx) => (isPair(pair) ? pair[idx] : "");
+  document.getElementById("verifyFields").innerHTML = `
+    <div class="field"><label>Ev Takımı</label><input id="v_home" value="${session.home || ""}" placeholder="Ev"></div>
+    <div class="field"><label>Deplasman</label><input id="v_away" value="${session.away || ""}" placeholder="Dep"></div>
+    <div class="field"><label>Dakika *</label><input id="v_min" type="number" value="${session.minute ?? ""}" placeholder="Örn: 63"></div>
+    <div class="field"><label>Skor (Ev - Dep) *</label><div style="display:flex;gap:6px;"><input id="v_hg" type="number" value="${session.score ? session.score[0] : ""}"><input id="v_ag" type="number" value="${session.score ? session.score[1] : ""}"></div></div>
+    <div class="field"><label>xG (Ev / Dep)</label><div style="display:flex;gap:6px;"><input id="v_xgh" type="number" step="0.01" value="${v(st.xg,0)}"><input id="v_xga" type="number" step="0.01" value="${v(st.xg,1)}"></div></div>
+    <div class="field"><label>Toplam Şut</label><div style="display:flex;gap:6px;"><input id="v_sh" type="number" value="${v(st.shots,0)}"><input id="v_sa" type="number" value="${v(st.shots,1)}"></div></div>
+    <div class="field"><label>İsabetli Şut</label><div style="display:flex;gap:6px;"><input id="v_soth" type="number" value="${v(st.sot,0)}"><input id="v_sota" type="number" value="${v(st.sot,1)}"></div></div>
+    <div class="field"><label>Topla Oynama %</label><div style="display:flex;gap:6px;"><input id="v_ph" type="number" value="${v(st.poss,0)}"><input id="v_pa" type="number" value="${v(st.poss,1)}"></div></div>
+    <div class="field"><label>Korner</label><div style="display:flex;gap:6px;"><input id="v_ch" type="number" value="${v(st.corners,0)}"><input id="v_ca" type="number" value="${v(st.corners,1)}"></div></div>
+    <div class="field"><label>Ceza Sahası Buluşma</label><div style="display:flex;gap:6px;"><input id="v_bh" type="number" value="${v(st.boxTouches,0)}"><input id="v_ba" type="number" value="${v(st.boxTouches,1)}"></div></div>
+  `;
+  document.getElementById("confirmMinuteScore").checked = !!session.verifiedMinuteScore;
+  document.getElementById("verifyModal").classList.add("open");
 }
 
-function extractPair(lines, keywords) {
-  for (const line of lines) {
-    const low = line.toLowerCase();
-    if (keywords.some(k => low.includes(k))) {
-      const nums = line.match(/\d+(?:[.,]\d+)?/g);
-      if (nums && nums.length >= 2) {
-        return [parseFloat(nums[0].replace(",", ".")), parseFloat(nums[nums.length - 1].replace(",", "."))];
-      }
-    }
-  }
-  return null;
+function closeVerifyModal() {
+  document.getElementById("verifyModal").classList.remove("open");
 }
 
-function parseMackolikText(raw) {
-  const lines = raw.split(/\n+/).map(l => l.trim()).filter(Boolean);
-  const minMatch = raw.match(/\b(\d{1,2})\s*['’]/);
-  const scoreMatch = raw.match(/\b(\d)\s*[-:]\s*(\d)\b/);
-  return {
-    min: minMatch ? Math.min(95, Number(minMatch[1])) : null,
-    score: scoreMatch ? [Number(scoreMatch[1]), Number(scoreMatch[2])] : null,
-    xg: extractPair(lines, ["xg", "gol beklentisi", "beklenti"]),
-    sot: extractPair(lines, ["isabetli"]),
-    shots: extractPair(lines, ["toplam şut", "şut", "sut"]),
-    corners: extractPair(lines, ["korner"])
-  };
+function readPairInput(idA, idB) {
+  const a = document.getElementById(idA).value.trim();
+  const b = document.getElementById(idB).value.trim();
+  if (a === "" || b === "") return null;
+  const na = Number(a), nb = Number(b);
+  return (Number.isFinite(na) && Number.isFinite(nb)) ? [na, nb] : null;
 }
 
-function goHome() { selectedMatchId = null; switchView("live"); }
-function switchView(view) {
-  currentView = view;
-  if (view !== "detail") selectedMatchId = null;
-  document.querySelectorAll(".nav-btn").forEach(b => b.classList.toggle("active", b.dataset.view === (view === "detail" ? "live" : view)));
-  render();
-}
-function openMatch(id) { selectedMatchId = id; currentView = "detail"; window.scrollTo({ top: 0, behavior: "smooth" }); render(); }
-
-function toggleCoupon(matchId, market, pick, oddStr) {
-  const m = matches.find(x => x.id === matchId);
-  const key = `${matchId}-${market}-${pick}`;
-  const idx = coupon.findIndex(c => c.key === key);
-  if (idx > -1) coupon.splice(idx, 1);
-  else coupon.push({ key, match: `${m.home} - ${m.away}`, market, pick, odd: parseFloat(oddStr.replace(",", ".")) || 1.50 });
-  localStorage.setItem("ct_coupon", JSON.stringify(coupon));
+function saveVerifiedState() {
+  session.home = document.getElementById("v_home").value.trim() || null;
+  session.away = document.getElementById("v_away").value.trim() || null;
+  const minVal = document.getElementById("v_min").value.trim();
+  session.minute = minVal === "" ? null : Number(minVal);
+  session.score = readPairInput("v_hg", "v_ag");
+  session.stats.xg = readPairInput("v_xgh", "v_xga");
+  session.stats.shots = readPairInput("v_sh", "v_sa");
+  session.stats.sot = readPairInput("v_soth", "v_sota");
+  session.stats.poss = readPairInput("v_ph", "v_pa");
+  session.stats.corners = readPairInput("v_ch", "v_ca");
+  session.stats.boxTouches = readPairInput("v_bh", "v_ba");
+  session.verifiedMinuteScore = document.getElementById("confirmMinuteScore").checked;
+  session.conflicts = [];
+  closeVerifyModal();
   render();
 }
 
-function saveCouponToHistory() {
+function addCouponPick(market, pick, odd) {
+  if (!computeModelIfValid(session) || !odd) return;
+  coupon.push({
+    date: new Date().toLocaleString("tr-TR"),
+    match: `${session.home || "Ev"} - ${session.away || "Dep"} (${session.score.join(":")})`,
+    market, pick, odd: Number(odd)
+  });
+  localStorage.setItem("ct_strict_coupon", JSON.stringify(coupon));
+  render();
+}
+
+function saveCouponHistory() {
   if (!coupon.length) return;
   const totalOdd = coupon.reduce((a, b) => a * b.odd, 1).toFixed(2);
   history.unshift({ date: new Date().toLocaleString("tr-TR"), totalOdd, items: [...coupon] });
   coupon = [];
-  localStorage.setItem("ct_coupon", JSON.stringify(coupon));
-  localStorage.setItem("ct_history", JSON.stringify(history));
+  localStorage.setItem("ct_strict_coupon", JSON.stringify(coupon));
+  localStorage.setItem("ct_strict_history", JSON.stringify(history));
   switchView("history");
 }
 
-function openEditModal() {
-  const m = matches.find(x => x.id === (selectedMatchId || matches[0].id));
-  selectedMatchId = m.id;
-  document.getElementById("editFields").innerHTML = `
-    <div class="field"><label>Dakika</label><input id="f_min" type="number" value="${m.min}"></div>
-    <div class="field"><label>Skor (Ev - Dep)</label><div style="display:flex;gap:6px;"><input id="f_hg" type="number" value="${m.hg}"><input id="f_ag" type="number" value="${m.ag}"></div></div>
-    <div class="field"><label>Ev xG</label><input id="f_xgh" type="number" step="0.1" value="${m.xg[0]}"></div>
-    <div class="field"><label>Dep xG</label><input id="f_xga" type="number" step="0.1" value="${m.xg[1]}"></div>
-    <div class="field"><label>İsabetli Şut (Ev)</label><input id="f_soth" type="number" value="${m.sot[0]}"></div>
-    <div class="field"><label>İsabetli Şut (Dep)</label><input id="f_sota" type="number" value="${m.sot[1]}"></div>
-    <div class="field"><label>Toplam Şut (Ev)</label><input id="f_sh" type="number" value="${m.shots[0]}"></div>
-    <div class="field"><label>Toplam Şut (Dep)</label><input id="f_sa" type="number" value="${m.shots[1]}"></div>
-    <div class="field"><label>Korner (Ev)</label><input id="f_ch" type="number" value="${m.corners[0]}"></div>
-    <div class="field"><label>Korner (Dep)</label><input id="f_ca" type="number" value="${m.corners[1]}"></div>
-  `;
-  document.getElementById("editModal").classList.add("open");
-}
-function closeEditModal() { document.getElementById("editModal").classList.remove("open"); }
-function saveEditedStats() {
-  const m = matches.find(x => x.id === selectedMatchId);
-  if (!m) return;
-  m.min = Number(document.getElementById("f_min").value) || m.min;
-  m.hg = Number(document.getElementById("f_hg").value);
-  m.ag = Number(document.getElementById("f_ag").value);
-  m.xg = [Number(document.getElementById("f_xgh").value), Number(document.getElementById("f_xga").value)];
-  m.sot = [Number(document.getElementById("f_soth").value), Number(document.getElementById("f_sota").value)];
-  m.shots = [Number(document.getElementById("f_sh").value), Number(document.getElementById("f_sa").value)];
-  m.corners = [Number(document.getElementById("f_ch").value), Number(document.getElementById("f_ca").value)];
-  localStorage.setItem("ct_matches", JSON.stringify(matches));
-  closeEditModal();
-  currentView = "detail";
-  render();
-}
-
-function renderBar(label, left, right, suffix = "") {
-  const pct = Math.round((left / Math.max(0.01, left + right)) * 100);
+function statRow(label, pair, suffix = "") {
+  const ok = isPair(pair);
+  const l = ok ? pair[0] : "—";
+  const r = ok ? pair[1] : "—";
+  const pct = ok ? Math.round((pair[0] / Math.max(0.01, pair[0] + pair[1])) * 100) : 0;
   return `
-    <div class="stat-item">
-      <div class="stat-labels"><span class="val">${left}${suffix}</span><span class="lbl">${label}</span><span class="val">${right}${suffix}</span></div>
+    <div class="stat-row">
+      <div class="stat-top">
+        <span class="stat-val">${l}${ok ? suffix : ""}</span>
+        <span class="stat-lbl">${label}</span>
+        <span class="stat-val r">${r}${ok ? suffix : ""}</span>
+      </div>
       <div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>
     </div>`;
 }
 
 function render() {
-  const badge = document.getElementById("couponCount");
-  badge.textContent = coupon.length;
-  badge.classList.toggle("hidden", coupon.length === 0);
-
   const app = document.getElementById("app");
-  const ocrBanner = `
-    <div class="ocr-box">
-      <div><strong>Maçkolik Ekran Görüntüsü Oku</strong><span>SS yükle; dakika, skor, xG, şut ve korner otomatik dolsun.</span></div>
-      <label class="btn-pill primary" for="ocrInput">Seç</label>
-    </div>
-    ${ocrStatusText ? `<div class="ocr-status">${ocrStatusText}</div>` : ""}
-  `;
-
   if (currentView === "live") {
+    const issues = getValidationIssues(session);
+    const model = computeModelIfValid(session);
+
     app.innerHTML = `
-      ${ocrBanner}
-      <div class="tabs">
-        <button class="tab-btn ${currentFilter === 'live' ? 'active' : ''}" onclick="currentFilter='live';render()">Canlı ${matches.length}</button>
-        <button class="tab-btn ${currentFilter === 'today' ? 'active' : ''}" onclick="currentFilter='today';render()">Bugün 8</button>
-        <button class="tab-btn ${currentFilter === 'upcoming' ? 'active' : ''}" onclick="currentFilter='upcoming';render()">Yaklaşan 4</button>
+      <div class="ocr-box">
+        <div>
+          <strong>Çoklu Ekran Görüntüsü OCR</strong>
+          <span>Birden fazla SS seç; koordinat bazlı oku. Eksik alanda örnek veri kullanılmaz.</span>
+        </div>
+        <label class="btn-pill primary" for="ocrMultiInput">SS Yükle</label>
       </div>
-      ${matches.map(m => {
-        const mod = calcLiveModel(m);
-        const topLbl = mod.ms[0] >= mod.ms[2] ? `Ev Sahibi %${mod.ms[0]}` : `Deplasman %${mod.ms[2]}`;
-        return `
-        <div class="match-card" onclick="openMatch('${m.id}')">
-          <div class="mc-head">
-            <span class="league">${m.league}</span>
-            <span class="live-badge"><span class="live-dot"></span>CANLI · ${m.min}'</span>
+
+      ${ocrStatus ? `<div class="banner ok">${ocrStatus}</div>` : ""}
+      ${ocrError ? `<div class="banner err">${ocrError}</div>` : ""}
+
+      <div class="card hero">
+        <div style="margin-bottom:8px;">
+          <span class="chip ${model ? "" : "warn"}">${model ? `DOĞRULANDI · ${session.minute}'` : "DOĞRULAMA BEKLENİYOR"}</span>
+        </div>
+        <div class="hero-grid">
+          <div class="team-lbl">${session.home || "Ev Sahibi"}</div>
+          <div class="score-box">${session.score ? `${session.score[0]} : ${session.score[1]}` : "— : —"}</div>
+          <div class="team-lbl">${session.away || "Deplasman"}</div>
+        </div>
+      </div>
+
+      ${issues.length ? `
+        <div class="banner warn">
+          <strong>Tahmin Kilitli (${issues.length} sorun):</strong><br>
+          ${issues.map(i => `• ${i}`).join("<br>")}
+          <div style="margin-top:8px;">
+            <button class="btn-pill warn" onclick="openVerifyModal()">Dakika / Skor & İstatistik Doğrula</button>
           </div>
-          <div class="mc-score">
-            <div class="team-side"><span class="badge">${m.homeCode}</span><span>${m.home}</span></div>
-            <div class="score-num">${m.hg} : ${m.ag}</div>
-            <div class="team-side away"><span>${m.away}</span><span class="badge">${m.awayCode}</span></div>
+        </div>
+      ` : ""}
+
+      <div class="section-head"><span>CANLI İSTATİSTİKLER</span><span>KOORDİNAT OCR</span></div>
+      <div class="card">
+        ${statRow("xG", session.stats.xg)}
+        ${statRow("Toplam şut", session.stats.shots)}
+        ${statRow("İsabetli şut", session.stats.sot)}
+        ${statRow("Topla oynama", session.stats.poss, "%")}
+        ${statRow("Korner", session.stats.corners)}
+        ${statRow("Ceza sahasında topla buluşma", session.stats.boxTouches)}
+      </div>
+
+      <div class="section-head"><span>TAHMİN PANELİ</span><span>${model ? "AKTİF" : "KİLİTLİ"}</span></div>
+      <div class="card">
+        <div class="opts-3">
+          ${[
+            ["Ev Sahibi", model?.ms[0], model?.msOdds[0]],
+            ["Beraberlik", model?.ms[1], model?.msOdds[1]],
+            ["Deplasman", model?.ms[2], model?.msOdds[2]]
+          ].map(([lbl, pct, odd]) => `
+            <button class="opt ${model ? "" : "disabled"}" onclick="addCouponPick('MS','${lbl}','${odd || ""}')">
+              <div style="font-size:11px;color:var(--muted);">${lbl}</div>
+              <div class="opt-pct">${model ? `%${pct}` : "—"}</div>
+              <div class="opt-odd">${odd || "Kilitli"}</div>
+            </button>
+          `).join("")}
+        </div>
+        <div class="opts-2" style="margin-top:8px;">
+          <div class="opt ${model ? "" : "disabled"}">
+            <div style="font-size:11px;color:var(--muted);">2.5 Üst</div>
+            <div class="opt-pct">${model ? `%${model.over25}` : "—"}</div>
           </div>
-          <div class="mc-foot"><span>Maç Sonucu · <strong>${topLbl}</strong></span><span>Detay &gt;</span></div>
-        </div>`;
-      }).join("")}
-    `;
-  } else if (currentView === "detail") {
-    const m = matches.find(x => x.id === selectedMatchId) || matches[0];
-    const mod = calcLiveModel(m);
-    const hasPick = (mkt, pk) => coupon.some(c => c.key === `${m.id}-${mkt}-${pk}`);
-    app.innerHTML = `
-      ${ocrBanner}
-      <div class="detail-hero">
-        <div class="dh-teams">
-          <div><div class="dh-badge">${m.homeCode}</div><strong>${m.home}</strong></div>
-          <div>
-            <div class="dh-score">${m.hg} : ${m.ag}</div>
-            <span class="live-badge" style="margin-top:8px;"><span class="live-dot"></span>CANLI · ${m.min}'</span>
+          <div class="opt ${model ? "" : "disabled"}">
+            <div style="font-size:11px;color:var(--muted);">KG Var</div>
+            <div class="opt-pct">${model ? `%${model.btts}` : "—"}</div>
           </div>
-          <div><div class="dh-badge">${m.awayCode}</div><strong>${m.away}</strong></div>
-        </div>
-        <div class="dh-meta">${m.stadium} · BAŞLAMA ${m.kickoff}</div>
-      </div>
-
-      ${m.events.length ? `<div class="section-head"><span>MAÇ OLAYLARI</span></div>
-        ${m.events.map(e => `
-          <div class="event-row ${e.side === 'away' ? 'away' : ''}">
-            ${e.side === 'home' ? `<span class="ev-min">${e.min}'</span>` : ''}
-            ${e.type === 'goal' ? `<span class="ev-goal">●</span>` : `<span class="ev-card"></span>`}
-            <span>${e.text}</span>
-            ${e.side === 'away' ? `<span class="ev-min">${e.min}'</span>` : ''}
-          </div>`).join("")}` : ''}
-
-      <div class="section-head"><span>CANLI İSTATİSTİKLER</span></div>
-      <div class="stats-card">
-        ${renderBar("Topla oynama", m.poss[0], m.poss[1], "%")}
-        ${renderBar("Şut", m.shots[0], m.shots[1])}
-        ${renderBar("İsabetli şut", m.sot[0], m.sot[1])}
-        ${renderBar("Korner", m.corners[0], m.corners[1])}
-        ${renderBar("Tehlikeli atak", m.dangerous[0], m.dangerous[1])}
-        ${renderBar("xG", m.xg[0], m.xg[1])}
-      </div>
-
-      <div class="section-head"><span>TAHMİN PANELİ</span><span>OLASALIK TAHMİNİ</span></div>
-      <div class="pred-card">
-        <div class="pred-head"><span class="pred-title">Maç Sonucu</span><span class="status-chip">YÜKSEK</span></div>
-        <div class="opts-grid cols-3">
-          ${[["Ev Sahibi", mod.ms[0], mod.msOdds[0]], ["Beraberlik", mod.ms[1], mod.msOdds[1]], ["Deplasman", mod.ms[2], mod.msOdds[2]]].map(([lbl, pct, odd]) => `
-            <button class="opt-box ${hasPick('MS', lbl) ? 'selected' : ''}" onclick="toggleCoupon('${m.id}','MS','${lbl}','${odd}')">
-              <div class="opt-top"><span>${lbl}</span><span>${hasPick('MS', lbl) ? '✓' : '+'}</span></div>
-              <div class="opt-pct">%${pct}</div>
-              <div class="opt-odd">${odd}</div>
-            </button>`).join("")}
-        </div>
-        <div class="pred-note">Şut: ${m.shots[0]}-${m.shots[1]} · İsabetli: ${m.sot[0]}-${m.sot[1]} · xG: ${m.xg[0]}-${m.xg[1]}</div>
-      </div>
-
-      <div class="pred-card">
-        <div class="pred-head"><span class="pred-title">Alt / Üst 2.5</span><span class="status-chip">${mod.over25Won ? 'GERÇEKLEŞTİ' : 'CANLI'}</span></div>
-        <div class="opts-grid cols-2">
-          <button class="opt-box ${mod.over25Won ? 'won' : ''}" onclick="toggleCoupon('${m.id}','2.5','Üst 2.5','1,65')">
-            <div class="opt-top"><span>Üst 2.5</span><span>${mod.over25Won ? '✓' : '+'}</span></div>
-            <div class="opt-pct">%${mod.over25Won ? 100 : mod.over25}</div>
-          </button>
-          <button class="opt-box" onclick="toggleCoupon('${m.id}','2.5','Alt 2.5','2,25')">
-            <div class="opt-top"><span>Alt 2.5</span><span>+</span></div>
-            <div class="opt-pct">%${mod.over25Won ? 0 : mod.under25}</div>
-          </button>
         </div>
       </div>
 
-      <div class="pred-card">
-        <div class="pred-head"><span class="pred-title">Karşılıklı Gol</span><span class="status-chip">${mod.bttsWon ? 'GERÇEKLEŞTİ' : 'CANLI'}</span></div>
-        <div class="opts-grid cols-2">
-          <button class="opt-box ${mod.bttsWon ? 'won' : ''}" onclick="toggleCoupon('${m.id}','KG','Var','1,55')">
-            <div class="opt-top"><span>Var</span><span>${mod.bttsWon ? '✓' : '+'}</span></div>
-            <div class="opt-pct">%${mod.bttsWon ? 100 : mod.bttsYes}</div>
-          </button>
-          <button class="opt-box" onclick="toggleCoupon('${m.id}','KG','Yok','2,40')">
-            <div class="opt-top"><span>Yok</span><span>+</span></div>
-            <div class="opt-pct">%${mod.bttsWon ? 0 : mod.bttsNo}</div>
-          </button>
-        </div>
-      </div>
-
-      <div class="pred-card">
-        <div class="pred-head"><span class="pred-title">Sonraki Gol</span><span class="status-chip">YÜKSEK</span></div>
-        <div class="opts-grid cols-2">
-          <button class="opt-box ${hasPick('SG', 'Ev') ? 'selected' : ''}" onclick="toggleCoupon('${m.id}','SG','Ev','${mod.nextOdds[0]}')">
-            <div class="opt-top"><span>Ev Sahibi</span><span>+</span></div>
-            <div class="opt-pct">%${mod.nextH}</div>
-            <div class="opt-odd">${mod.nextOdds[0]} tahmini</div>
-          </button>
-          <button class="opt-box ${hasPick('SG', 'Dep') ? 'selected' : ''}" onclick="toggleCoupon('${m.id}','SG','Dep','${mod.nextOdds[1]}')">
-            <div class="opt-top"><span>Deplasman</span><span>+</span></div>
-            <div class="opt-pct">%${mod.nextA}</div>
-            <div class="opt-odd">${mod.nextOdds[1]} tahmini</div>
-          </button>
-        </div>
-        <div class="pred-note">xG: ${m.xg[0]}-${m.xg[1]} · Kalan gol beklentisi: ${mod.lamTotal.toFixed(2)}</div>
-      </div>
-
-      <div class="disclaimer">
-        Olasılıklar istatistiksel Poisson modelinin tahminidir; kazanç garantisi yoktur. Bu uygulama bahis oynatmaz. Yasal bahis İddaa üzerinden oynanır.
-      </div>
+      ${session.sources.length ? `
+        <div class="section-head"><span>OKUNAN KAYNAKLAR (${session.sources.length})</span></div>
+        <div class="card mono">${session.sources.map(s => `[${s.name}]\n${s.rawLines.slice(0, 12).join(" | ")}`).join("\n\n")}</div>
+      ` : ""}
     `;
   } else if (currentView === "coupon") {
     const totalOdd = coupon.reduce((a, b) => a * b.odd, 1).toFixed(2);
     app.innerHTML = `
-      <div class="section-head"><span>AKTİF KUPONUM (${coupon.length})</span></div>
+      <div class="section-head"><span>KUPON (${coupon.length})</span></div>
       ${coupon.length ? coupon.map((c, i) => `
-        <div class="pred-card" style="display:flex;justify-content:space-between;align-items:center;">
-          <div>
-            <div style="font-weight:700;font-size:14px;">${c.match}</div>
-            <div style="font-size:12px;color:var(--muted);margin-top:2px;">${c.market} · <strong style="color:var(--accent);">${c.pick}</strong> (${c.odd.toFixed(2)})</div>
-          </div>
-          <button class="btn-pill" onclick="coupon.splice(${i},1);localStorage.setItem('ct_coupon',JSON.stringify(coupon));render()">Sil</button>
+        <div class="card" style="display:flex;justify-content:space-between;align-items:center;">
+          <div><strong>${c.match}</strong><div style="font-size:12px;color:var(--muted);">${c.market}: ${c.pick} (${c.odd.toFixed(2)})</div></div>
+          <button class="btn-pill" onclick="coupon.splice(${i},1);localStorage.setItem('ct_strict_coupon',JSON.stringify(coupon));render()">Sil</button>
         </div>`).join("") + `
-        <div class="pred-card">
-          <div style="display:flex;justify-content:space-between;margin-bottom:12px;">
-            <span style="color:var(--muted);">Toplam Tahmini Oran</span>
-            <strong style="font-size:18px;color:var(--accent);">${totalOdd}</strong>
-          </div>
-          <button class="btn-pill primary" style="width:100%;justify-content:center;padding:12px;" onclick="saveCouponToHistory()">Kuponu Geçmişe Kaydet</button>
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;margin-bottom:10px;"><span>Toplam Oran</span><strong style="color:var(--accent);">${totalOdd}</strong></div>
+          <button class="btn-pill primary" style="width:100%;padding:11px;" onclick="saveCouponHistory()">Geçmişe Kaydet</button>
         </div>`
-      : `<div class="pred-card" style="text-align:center;color:var(--muted);padding:32px 16px;">Henüz seçim eklemedin. Maç detayından + işaretine dokunarak seçim ekleyebilirsin.</div>`}
+      : `<div class="card" style="text-align:center;color:var(--muted);">Doğrulanmış maç olmadan kupona ekleme yapılamaz.</div>`}
     `;
   } else if (currentView === "history") {
     app.innerHTML = `
-      <div class="section-head"><span>KAYITLI GEÇMİŞ (${history.length})</span></div>
+      <div class="section-head"><span>GEÇMİŞ (${history.length})</span></div>
       ${history.length ? history.map(h => `
-        <div class="pred-card">
-          <div class="pred-head"><span class="pred-title">${h.date}</span><span class="status-chip">Oran ${h.totalOdd}</span></div>
-          ${h.items.map(i => `<div style="font-size:13px;color:var(--muted);margin-bottom:4px;">• ${i.match} — <strong style="color:var(--text);">${i.pick}</strong> (${i.odd.toFixed(2)})</div>`).join("")}
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;margin-bottom:6px;"><strong>${h.date}</strong><span class="chip">Oran ${h.totalOdd}</span></div>
+          ${h.items.map(i => `<div style="font-size:12.5px;color:var(--muted);">• ${i.match} — ${i.pick} (${i.odd.toFixed(2)})</div>`).join("")}
         </div>`).join("")
-      : `<div class="pred-card" style="text-align:center;color:var(--muted);padding:32px 16px;">Henüz kaydedilmiş kupon yok.</div>`}
+      : `<div class="card" style="text-align:center;color:var(--muted);">Kayıt yok.</div>`}
     `;
   } else {
     app.innerHTML = `
-      <div class="pred-card">
-        <div class="pred-title" style="margin-bottom:8px;">Canlı Tahmin PWA</div>
+      <div class="card">
+        <strong style="display:block;margin-bottom:6px;">Strict OCR Modu</strong>
         <p style="font-size:13px;color:var(--muted);line-height:1.5;">
-          Ücretli API kullanmadan çalışan, Android ana ekranına eklenebilir canlı futbol analiz uygulamasıdır. Maçkolik ekran görüntüsünü Tesseract.js ile okuyup Poisson dağılımıyla kalan gol beklentisi (λ), Maç Sonucu, 2.5 Alt/Üst, KG ve Sonraki Gol olasılıklarını hesaplar.
+          Sahte maç veya örnek veri içermez. Dakika, skor ve 6 temel istatistik (xG, toplam şut, isabetli şut, topla oynama, korner, rakip ceza sahasında topla buluşma) eksiksiz ve doğrulanmış olmadan tahmin üretmez.
         </p>
       </div>`;
   }
