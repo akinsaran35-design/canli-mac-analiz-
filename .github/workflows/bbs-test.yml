@@ -1,0 +1,33 @@
+name: BigBallsData connection test
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/bbs-test.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify account and discover endpoints
+        env:
+          BBS_API_KEY: ${{ secrets.BBS_API_KEY }}
+        run: |
+          python - <<'PY'
+          import os,json,urllib.request
+          key=os.environ['BBS_API_KEY']
+          assert key, 'Missing BBS_API_KEY'
+          req=urllib.request.Request('https://api.bigballsdata.com/v1/user/me',headers={'Authorization':'Bearer '+key})
+          with urllib.request.urlopen(req,timeout=25) as r:
+              data=json.load(r)
+              print('Authentication HTTP:',r.status)
+              print('Response fields:',list(data) if isinstance(data,dict) else type(data).__name__)
+          for path in ['/openapi.json','/v1/openapi.json']:
+              try:
+                  with urllib.request.urlopen('https://api.bigballsdata.com'+path,timeout=15) as r:
+                      spec=json.load(r)
+                      print('Documented match endpoints:',[p for p in spec.get('paths',{}) if any(k in p.lower() for k in ('match','live','stat'))])
+              except Exception as e:
+                  print('Discovery unavailable:',type(e).__name__)
+          PY
