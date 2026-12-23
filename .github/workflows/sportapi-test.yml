@@ -28,7 +28,11 @@ jobs:
           assert data.get('success') is True and isinstance(data.get('data'),list)
           rows=data['data']
           print('Fixtures:',len(rows))
-          live=[x for x in rows if x.get('status') in ('LIVE','HT')]
+          from collections import Counter
+          print('Statuses:',dict(Counter(str(x.get('status')) for x in rows)))
+          for x in rows: print('Fixture:',x.get('home_team'),x.get('away_team'),x.get('status'),x.get('minute'),x.get('home_score'),x.get('away_score'))
+          live=[x for x in rows if x.get('minute') is not None and x.get('home_score') is not None]
+          if not live: live=[x for x in rows if x.get('home_score') is not None]
           print('Live fixtures:',len(live))
           if rows: print('Fixture fields:',sorted(rows[0]))
           for x in live[:3]:
