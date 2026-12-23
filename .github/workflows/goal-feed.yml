@@ -21,7 +21,8 @@ jobs:
           GOAL_API_KEY: ${{ secrets.GOAL_API_KEY }}
         run: |
           python - <<'PY'
-          import os,json,urllib.request,datetime
+          import os,json,urllib.request,datetime,math
+          from concurrent.futures import ThreadPoolExecutor
           req=urllib.request.Request('https://api.goal-api.com/v1/fixtures/live',headers={'Authorization':'Bearer '+os.environ['GOAL_API_KEY']})
           with urllib.request.urlopen(req,timeout=25) as r: data=json.load(r)
           assert data.get('success') is True and isinstance(data.get('data'),list)
@@ -36,6 +37,33 @@ jobs:
                   matches.append(dict(id='goal-'+str(f['id']),l='goal',league=f.get('leagueName') or 'Football',h=h,a=a,hs=hs,**{'as':away},state='in',clock=str(minute) if minute is not None else '',when=f.get('kickoffUtc'),final=False))
               except (KeyError,ValueError,TypeError,AssertionError): continue
           assert not data['data'] or matches, 'No valid matches'
+          # Budget: 288 score calls/day plus at most 576 detail calls/day.
+          # Rotate two fixtures per run; retain only timestamped recent details.
+          try:
+              with open('goal-live.json') as old: previous={m['id']:m for m in json.load(old)['matches']}
+          except (OSError,ValueError,KeyError): previous={}
+          now=datetime.datetime.now(datetime.timezone.utc)
+          for m in matches:
+              old=previous.get(m['id'],{})
+              if old.get('statisticsAt') and old.get('statistics'):
+                  m.update(statisticsAt=old['statisticsAt'],statistics=old['statistics'])
+          def enrich(m):
+              try:
+                  req=urllib.request.Request('https://api.goal-api.com/v1/fixtures/'+m['id'][5:]+'/statistics',headers={'Authorization':'Bearer '+os.environ['GOAL_API_KEY']})
+                  with urllib.request.urlopen(req,timeout=15) as response: d=json.load(response)['data']
+                  names={'On Target':'shotsOnTarget','Off Target':'shotsOffTarget','Corners':'wonCorners','Attacks':'attacks','Dangerous Attacks':'dangerousAttacks','Ball Possession':'possessionPct'}
+                  features={}
+                  for row in d.get('match',{}).get('fullTime',[]):
+                      if row.get('type') not in names: continue
+                      try: pair=[float(str(row[k]).rstrip('%')) for k in ('home','away')]
+                      except (ValueError,TypeError,KeyError): continue
+                      if all(math.isfinite(v) and v>=0 for v in pair): features[names[row['type']]]=pair
+                  if 'shotsOnTarget' in features and 'shotsOffTarget' in features: features['totalShots']=[sum(x) for x in zip(features['shotsOnTarget'],features['shotsOffTarget'])]
+                  m.update(statistics=features,statisticsAt=now.isoformat())
+              except Exception as e: print('Statistics unavailable:',type(e).__name__)
+          with ThreadPoolExecutor(max_workers=2) as pool:
+              list(pool.map(enrich,sorted(matches,key=lambda m:m.get('statisticsAt',''))[:2]))
+          print('Matches with statistics:',sum(bool(m.get('statistics')) for m in matches))
           with open('goal-live.json','w') as out: json.dump(dict(updatedAt=datetime.datetime.now(datetime.timezone.utc).isoformat(),matches=matches),out)
           print('Validated live matches:',len(matches))
           PY
