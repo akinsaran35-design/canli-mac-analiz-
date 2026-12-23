@@ -34,7 +34,8 @@ jobs:
                   assert h and a and f['id'] is not None
                   hs,away=int(f['homeTeamScore']),int(f['awayTeamScore'])
                   assert hs>=0 and away>=0
-                  minute=f.get('matchMinute')
+                  minute=f.get('matchElapsed')
+                  if minute is None: minute=f.get('matchMinute')
                   matches.append(dict(id='goal-'+str(f['id']),l='goal',league=f.get('leagueName') or 'Football',h=h,a=a,hs=hs,**{'as':away},state='in',clock=str(minute) if minute is not None else '',when=f.get('kickoffUtc'),final=False))
               except (KeyError,ValueError,TypeError,AssertionError): continue
           assert not data['data'] or matches, 'No valid matches'
@@ -49,7 +50,7 @@ jobs:
               if old.get('statisticsAttemptAt'):
                   m['statisticsAttemptAt']=old['statisticsAttemptAt']
               if old.get('statisticsAt') and old.get('statistics'):
-                  m.update(statisticsAt=old['statisticsAt'],statistics=old['statistics'])
+                  m.update(statisticsAt=old['statisticsAt'],statistics=old['statistics'],statisticsSource=old.get('statisticsSource','GOAL'))
           def enrich(m):
               m['statisticsAttemptAt']=now.isoformat()
               try:
@@ -64,7 +65,7 @@ jobs:
                       if all(math.isfinite(v) and v>=0 for v in pair): features[names[row['type']]]=pair
                   if 'shotsOnTarget' in features and 'shotsOffTarget' in features: features['totalShots']=[sum(x) for x in zip(features['shotsOnTarget'],features['shotsOffTarget'])]
                   if features:
-                      m.update(statistics=features,statisticsAt=now.isoformat())
+                      m.update(statistics=features,statisticsAt=now.isoformat(),statisticsSource='GOAL')
               except Exception as e: print('Statistics unavailable:',type(e).__name__)
           with ThreadPoolExecutor(max_workers=2) as pool:
               list(pool.map(enrich,sorted(matches,key=lambda m:(m.get('statisticsAttemptAt') or m.get('statisticsAt',''),m['id']))[:2]))
@@ -73,7 +74,7 @@ jobs:
           import unicodedata,re,urllib.parse,urllib.error
           def norm(s):
               return re.sub(r'[^a-z0-9]','',unicodedata.normalize('NFKD',str(s)).encode('ascii','ignore').decode().lower())
-          missing=[m for m in matches if not m.get('statistics')]
+          missing=[m for m in matches if not m.get('statistics') or not m.get('statisticsAt') or (now-datetime.datetime.fromisoformat(m['statisticsAt'])).total_seconds()>600]
           if missing and os.getenv('HIGHLIGHTLY_API_KEY') and now.hour%6==0 and now.minute<5:
               try:
                   def hg(path):
