@@ -165,7 +165,7 @@
       </div>
       <div>
         <div class="brand-title">Canlı Tahmin</div>
-        <div class="brand-sub">Strict OCR</div>
+        <div class="brand-sub">OCR V3</div>
       </div>
     </div>
     <div style="display:flex;gap:6px;">
@@ -241,12 +241,16 @@ function getValidationIssues(s) {
   if (!Number.isFinite(s.minute) || s.minute < 0 || s.minute > 125) issues.push("Dakika okunamadı veya geçersiz.");
   if (!isPair(s.score)) issues.push("Skor okunamadı.");
   if (!s.verifiedMinuteScore) issues.push("Dakika ve skor kullanıcı tarafından doğrulanmadı.");
-  if (!isPair(s.stats.xg)) issues.push("xG eksik.");
+
   if (!isPair(s.stats.shots)) issues.push("Toplam şut eksik.");
   if (!isPair(s.stats.sot)) issues.push("İsabetli şut eksik.");
   if (!isPair(s.stats.poss)) issues.push("Topla oynama eksik.");
   if (!isPair(s.stats.corners)) issues.push("Korner eksik.");
-  if (!isPair(s.stats.boxTouches)) issues.push("Rakip ceza sahasında topla buluşma eksik.");
+
+  for (const [key,p] of Object.entries(s.stats)) if (isPair(p) && p.some(v=>v<0 || (key!=="xg" && !Number.isInteger(v)))) issues.push(key+" geçersiz.");
+  if (isPair(s.score) && s.score.some(v=>v<0 || !Number.isInteger(v))) issues.push("Skor geçersiz.");
+  if (isPair(s.stats.poss) && Math.abs(s.stats.poss[0]+s.stats.poss[1]-100)>1) issues.push("Topla oynama toplamı geçersiz.");
+  if (isPair(s.stats.shots)&&isPair(s.stats.sot)&&s.stats.sot.some((v,i)=>v>s.stats.shots[i])) issues.push("İsabetli şut toplam şutu aşamaz.");
   if (s.conflicts.length) issues.push(...s.conflicts);
   return issues;
 }
@@ -329,6 +333,12 @@ async function handleMultiOCR(e) {
       const canvas = await preprocessImage(file);
       const { data } = await worker.recognize(canvas, {}, { blocks: true, text: true });
       const parsed = parseOcrData(data);
+      // Sparse text pass helps when colored bars interrupt OCR layout.
+      await worker.setParameters({tessedit_pageseg_mode:"11"});
+      const sparse = await worker.recognize(canvas, {}, {blocks:true,text:true});
+      const extra = parseOcrData(sparse.data);
+      for(const key of ["minute","score","xg","shots","sot","poss","corners","boxTouches"]) if(parsed[key]==null) parsed[key]=extra[key];
+      await worker.setParameters({tessedit_pageseg_mode:"3"});
 
       const srcConflicts = [];
       if (Number.isFinite(parsed.minute)) {
@@ -373,13 +383,16 @@ function computeModelIfValid(s) {
 
   const minsLeft = Math.max(1, 92 - s.minute);
   const ratio = minsLeft / Math.max(10, s.minute);
-  const [xgH, xgA] = s.stats.xg;
-  const [shH, shA] = s.stats.shots;
-  const [sotH, sotA] = s.stats.sot;
-  const [boxH, boxA] = s.stats.boxTouches;
-
-  const lamH = Math.max(0.05, Math.min(2.8, (xgH * 0.6 + sotH * 0.12 + shH * 0.02 + boxH * 0.015) * ratio * 0.75));
-  const lamA = Math.max(0.05, Math.min(2.6, (xgA * 0.6 + sotA * 0.12 + shA * 0.02 + boxA * 0.015) * ratio * 0.75));
+  const limited = !isPair(s.stats.xg) || !isPair(s.stats.boxTouches);
+  const rate = i => {
+    const shots=s.stats.shots[i], sot=s.stats.sot[i];
+    const shotRate=0.06*shots+0.14*sot;
+    const observed=isPair(s.stats.xg) ? 0.6*s.stats.xg[i]+0.4*shotRate : shotRate;
+    const possessionFactor=1+(s.stats.poss[i]-50)/250;
+    const boxTerm=isPair(s.stats.boxTouches)?0.015*s.stats.boxTouches[i]:0;
+    return Math.max(0,Math.min(2.8,(observed+boxTerm)*possessionFactor*ratio*0.75));
+  };
+  const lamH=rate(0), lamA=rate(1);
 
   let pH = 0, pD = 0, pA = 0, pOver25 = 0, pBtts = 0;
   for (let h = 0; h <= 18; h++) {
@@ -395,7 +408,7 @@ function computeModelIfValid(s) {
   const toOdd = p => p > 0.02 ? (1 / p).toFixed(2) : null;
 
   return {
-    lamTotal: totalLam,
+    limited, lamTotal: totalLam,
     ms: [Math.round(pH * 100), Math.round(pD * 100), Math.round(pA * 100)],
     msOdds: [toOdd(pH), toOdd(pD), toOdd(pA)],
     over25: s.score[0] + s.score[1] >= 3 ? 100 : Math.round(pOver25 * 100),
@@ -540,7 +553,7 @@ function render() {
         ${statRow("Ceza sahasında topla buluşma", session.stats.boxTouches)}
       </div>
 
-      <div class="section-head"><span>TAHMİN PANELİ</span><span>${model ? "AKTİF" : "KİLİTLİ"}</span></div>
+      <div class="section-head"><span>TAHMİN PANELİ</span><span>${model ? (model.limited ? "SINIRLI VERİ · DÜŞÜK GÜVEN" : "TAM VERİ") : "KİLİTLİ"}</span></div>
       <div class="card">
         <div class="opts-3">
           ${[
@@ -600,7 +613,7 @@ function render() {
   } else {
     app.innerHTML = `
       <div class="card">
-        <strong style="display:block;margin-bottom:6px;">Strict OCR Modu</strong>
+        <strong style="display:block;margin-bottom:6px;">OCR V3 Modu</strong>
         <p style="font-size:13px;color:var(--muted);line-height:1.5;">
           Sahte maç veya örnek veri içermez. Dakika, skor ve 6 temel istatistik (xG, toplam şut, isabetli şut, topla oynama, korner, rakip ceza sahasında topla buluşma) eksiksiz ve doğrulanmış olmadan tahmin üretmez.
         </p>
