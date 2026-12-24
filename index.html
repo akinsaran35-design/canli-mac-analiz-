@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#0b0d0c" />
-  <title>Canlı Tahmin · Strict OCR</title>
+  <title>Canlı Tahmin · OCR v2</title>
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <style>
     :root {
@@ -271,79 +271,29 @@ function normalizeNum(str) {
 
 // Satır ve yatay koordinat (bbox) bazlı ayrıştırıcı
 function parseOcrData(data) {
-  const lines = (data.lines || [])
-    .map(l => ({
-      text: (l.text || "").trim(),
-      bbox: l.bbox || { x0: 0, x1: 1, y0: 0, y1: 0 },
-      words: (l.words || []).map(w => ({
-        text: (w.text || "").trim(),
-        bbox: w.bbox || { x0: 0, x1: 0, y0: 0, y1: 0 }
-      }))
-    }))
-    .filter(l => l.text.length > 0);
-
-  const fullText = lines.map(l => l.text).join("\n");
-
-  // Dakika
-  const minMatch = fullText.match(/\b(\d{1,3})\s*['’]\b/) || fullText.match(/\bCANLI\s*[·•-]?\s*(\d{1,3})\b/i);
-  const minute = minMatch ? Number(minMatch[1]) : null;
-
-  // Skor (örn. 2 : 1 veya 2-1)
-  const scoreMatch = fullText.match(/\b(\d{1,2})\s*[:\-]\s*(\d{1,2})\b/);
-  const score = scoreMatch ? [Number(scoreMatch[1]), Number(scoreMatch[2])] : null;
-
-  // Satır + yatay koordinat eşleştirme (sol taraf ev, sağ taraf deplasman)
-  function matchMetric(patterns, isPercent = false) {
-    for (let i = 0; i < lines.length; i++) {
-      const low = lines[i].text.toLowerCase();
-      if (!patterns.some(p => low.includes(p))) continue;
-
-      const labelBox = lines[i].bbox;
-      const labelCenter = (labelBox.x0 + labelBox.x1) / 2;
-      const labelMidY = (labelBox.y0 + labelBox.y1) / 2;
-      const lineH = Math.max(18, labelBox.y1 - labelBox.y0);
-
-      // Aynı satır veya hemen alt/üst sayı satırındaki kelimeleri topla
-      const candidates = lines
-        .filter(other => Math.abs(((other.bbox.y0 + other.bbox.y1) / 2) - labelMidY) <= lineH * 1.15)
-        .flatMap(other => other.words)
-        .map(w => {
-          const clean = w.text.replace(/[^\d.,%]/g, "");
-          const val = normalizeNum(clean);
-          const cx = (w.bbox.x0 + w.bbox.x1) / 2;
-          return val !== null ? { val, cx, raw: w.text } : null;
-        })
-        .filter(Boolean);
-
-      if (isPercent) {
-        const pcts = candidates.filter(c => c.val >= 0 && c.val <= 100);
-        const left = pcts.filter(c => c.cx < labelCenter).sort((a, b) => a.cx - b.cx)[0];
-        const right = pcts.filter(c => c.cx > labelCenter).sort((a, b) => b.cx - a.cx)[0];
-        if (left && right) return [left.val, right.val];
-      } else {
-        const left = candidates.filter(c => c.cx < labelCenter).sort((a, b) => a.cx - b.cx)[0];
-        const right = candidates.filter(c => c.cx > labelCenter).sort((a, b) => b.cx - a.cx)[0];
-        if (left && right) return [left.val, right.val];
-      }
-
-      // Yedek: satır içindeki iki sayı
-      const nums = (lines[i].text.match(/\d+(?:[.,]\d+)?/g) || []).map(normalizeNum).filter(n => n !== null);
-      if (nums.length >= 2) return [nums[0], nums[nums.length - 1]];
+  const norm = t => String(t||"").toLocaleLowerCase("tr").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/ı/g,"i").trim();
+  const lines = (data.lines?.length ? data.lines : (data.blocks||[]).flatMap(b=>(b.paragraphs||[]).flatMap(p=>p.lines||[]))).filter(l=>l.bbox);
+  const words = lines.flatMap(l=>l.words||[]);
+  const fullText = lines.map(l=>l.text).join("\n") || data.text || "";
+  const minuteMatch = fullText.match(/(?:^|\s)(\d{1,3})\s*(?:['’′]|dk\b)/im) || fullText.match(/canlı\s*[·•-]?\s*(\d{1,3})/i);
+  const scoreMatch = fullText.match(/^\s*(\d{1,2})\s*[:\-]\s*(\d{1,2})\s*$/m);
+  const specs = {xg:/^(?:gol beklentisi\s*(?:\(?xg\)?)?|xg)$/,shots:/^toplam sut$/,sot:/^isabetli sut$/,poss:/^topla oynama$|^topa sahip olma$/,corners:/^korner$|^kose vurusu$/,boxTouches:/^(?:rakip )?ceza sahasinda topla bulusma$/};
+  const out={minute:minuteMatch&&Number(minuteMatch[1])<=125?Number(minuteMatch[1]):null,score:scoreMatch?[Number(scoreMatch[1]),Number(scoreMatch[2])]:null,rawLines:fullText.split("\n")};
+  const maxX=Math.max(1,...words.map(w=>w.bbox?.x1||0),...lines.map(l=>l.bbox.x1));
+  for(const [key,re] of Object.entries(specs)){
+    out[key]=null;
+    for(const l of lines){
+      const label=norm(l.text).replace(/^[\d.,%\s]+|[\d.,%\s]+$/g,"").trim();
+      if(!re.test(label))continue;
+      const y=(l.bbox.y0+l.bbox.y1)/2, h=Math.max(12,l.bbox.y1-l.bbox.y0);
+      const nums=words.filter(w=>w.bbox&&Math.abs((w.bbox.y0+w.bbox.y1)/2-y)<=h*.65).map(w=>({x:(w.bbox.x0+w.bbox.x1)/2,t:String(w.text).trim().replace(/%/g,"").replace(",",".")})).filter(w=>/^\d+(?:\.\d+)?$/.test(w.t));
+      const left=nums.filter(w=>w.x<maxX*.25).sort((a,b)=>a.x-b.x)[0],right=nums.filter(w=>w.x>maxX*.75).sort((a,b)=>b.x-a.x)[0];
+      if(left&&right){out[key]=[Number(left.t),Number(right.t)];break;}
+      const m=String(l.text).match(/^\s*%?\s*(\d+(?:[.,]\d+)?)\s*%?\s+.+?\s+%?\s*(\d+(?:[.,]\d+)?)\s*%?\s*$/);
+      if(m){out[key]=[Number(m[1].replace(",",".")),Number(m[2].replace(",","."))];break;}
     }
-    return null;
   }
-
-  return {
-    minute,
-    score,
-    xg: matchMetric(["xg", "gol beklentisi", "beklenti"]),
-    shots: matchMetric(["toplam şut", "şutlar", "şut"]),
-    sot: matchMetric(["isabetli şut", "isabetli"]),
-    poss: matchMetric(["topla oynama", "topa sahip olma", "sahip olma"], true),
-    corners: matchMetric(["korner", "köşe vuruşu"]),
-    boxTouches: matchMetric(["ceza sahasında", "rakip ceza sahası", "topla buluşma", "touch in box"]),
-    rawLines: lines.map(l => l.text)
-  };
+  return out;
 }
 
 function mergeMetric(currentVal, nextVal, label, conflicts, sourceName) {
@@ -432,8 +382,8 @@ function computeModelIfValid(s) {
   const lamA = Math.max(0.05, Math.min(2.6, (xgA * 0.6 + sotA * 0.12 + shA * 0.02 + boxA * 0.015) * ratio * 0.75));
 
   let pH = 0, pD = 0, pA = 0, pOver25 = 0, pBtts = 0;
-  for (let h = 0; h <= 6; h++) {
-    for (let a = 0; a <= 6; a++) {
+  for (let h = 0; h <= 18; h++) {
+    for (let a = 0; a <= 18; a++) {
       const p = poisson(h, lamH) * poisson(a, lamA);
       const fh = s.score[0] + h, fa = s.score[1] + a;
       if (fh > fa) pH += p; else if (fh === fa) pD += p; else pA += p;
